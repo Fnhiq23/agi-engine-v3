@@ -72,3 +72,4 @@
 - 关联仓库：Fnhiq23/agi-engine-v3
 - 第四轮（感知管道修复）：2026-11-27 — DEL-017，修复 App 端"感知失灵"，WAPS 改真实周口径，定价锚定统一
 - 第五轮（支付闭环 + 生态 + IP + 审计）：2026-11-29 — DEL-018~023，claim 自动核销、分润状态机、知识产权防线、流量弹药、全局审计
+- 部署修复：2026-11-29 — 仓库根新增 `.nojekyll`，禁用 Jekyll 解决 Pages 构建 errored；SECURITY.md / IP_BOUNDARY.md 现已 200 可访问
