@@ -848,6 +848,11 @@ input, textarea, select { font-size: 16px !important; }
             <input type="file" id="memImportFile" accept=".json" style="display:none;" onchange="importMemories(event)">
           </label>
         </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button class="btn btn-secondary btn-sm" onclick="exportCommitment()">🔗 导出可验证承诺（仅哈希）</button>
+          <button class="btn btn-secondary btn-sm" onclick="showGraphStats()">🕸 记忆图谱</button>
+        </div>
+        <div id="privacyToolResult" style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6;"></div>
         <div id="memoryCount" style="font-size:11px;color:var(--muted);margin-top:10px;"></div>
       </div>
     </section>
@@ -897,17 +902,35 @@ input, textarea, select { font-size: 16px !important; }
         <div style="margin-bottom:12px;">
           <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">Provider</label>
           <select id="llmProvider" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px;">
-            <option value="openai">OpenAI (GPT-4o / GPT-4o-mini)</option>
-            <option value="anthropic">Anthropic (Claude 3.5 Sonnet)</option>
-            <option value="openrouter">OpenRouter (100+ models)</option>
-            <option value="stepfun">StepFun (Step-3 / Step-2)</option>
-            <option value="local">Local LLM (Ollama / LM Studio)</option>
-            <option value="custom">Custom Endpoint</option>
+            <optgroup label="🇨🇳 国内大模型（推荐 · 直连免代理）">
+              <option value="deepseek">DeepSeek 深度求索</option>
+              <option value="qwen">通义千问 · 阿里云百炼</option>
+              <option value="doubao">豆包 · 火山方舟</option>
+              <option value="glm">智谱 GLM</option>
+              <option value="kimi">Kimi · 月之暗面</option>
+              <option value="minimax">MiniMax</option>
+              <option value="hunyuan">腾讯混元</option>
+              <option value="ernie">百度文心 · 千帆</option>
+              <option value="spark">讯飞星火</option>
+              <option value="stepfun">阶跃星辰 StepFun</option>
+            </optgroup>
+            <optgroup label="🌍 海外 / 其他">
+              <option value="openai">OpenAI (GPT-4o / GPT-4o-mini)</option>
+              <option value="anthropic">Anthropic (Claude 3.5 Sonnet)</option>
+              <option value="openrouter">OpenRouter (100+ models)</option>
+              <option value="local">Local LLM (Ollama / LM Studio)</option>
+              <option value="custom">Custom Endpoint</option>
+            </optgroup>
           </select>
+          <div id="providerNote" style="font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5;"></div>
         </div>
         <div style="margin-bottom:12px;">
-          <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">API Key</label>
+          <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">API Key（只存本机，不上传）</label>
           <input type="password" id="llmApiKey" placeholder="sk-..." style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px;">
+        </div>
+        <div style="margin-bottom:12px;">
+          <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">模型 ID（可留空用默认；豆包请填接入点 ID ep-xxxx）</label>
+          <input type="text" id="llmModel" placeholder="留空使用默认模型" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px;">
         </div>
         <div style="margin-bottom:20px;" id="customUrlRow" style="display:none;">
           <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">Custom Base URL</label>
@@ -1646,13 +1669,24 @@ function addMemory() {
   const text = input.value.trim();
   if (!text) return;
 
-  GAME.memories.push({
+  const now = new Date().toISOString();
+  const entry = {
     id: Date.now(),
     content: text,
     tags: extractTags(text),
-    time: new Date().toISOString(),
+    time: now,
     encrypted: true,
-  });
+    // DEL-046: 多模态/分类元数据（本地确定性推断，零依赖）
+    kind: inferKind(text),
+    category: inferCategory(text),
+    source: 'manual',
+    redactedContent: redactText(text),
+  };
+  GAME.memories.push(entry);
+  // DEL-047: 异步补内容哈希（不阻塞 UI）；仅存哈希，用于日后可验证承诺
+  if (typeof contentHash === 'function') {
+    contentHash(entry.redactedContent).then(h => { entry.contentHash = h; saveGame(); }).catch(() => {});
+  }
 
   // Free tier limit
   if (!GAME.isPro && GAME.memories.length > 10) {
@@ -1676,12 +1710,16 @@ function renderMemories() {
     return;
   }
 
-  list.innerHTML = GAME.memories.slice().reverse().map(m => `
+  list.innerHTML = GAME.memories.slice().reverse().map(m => {
+    const cat = m.category || inferCategory(m.content || '');
+    const catLabel = (typeof CATEGORY_LABEL !== 'undefined' && CATEGORY_LABEL[cat]) ? CATEGORY_LABEL[cat] : '随记';
+    const hashMark = m.contentHash ? ' · ✓已校验' : '';
+    return `
     <div class="demo-memory-item">
       ${esc(m.content)}
-      <span class="tag">${m.tags.join(', ')} · 🔒 encrypted</span>
-    </div>
-  `).join('');
+      <span class="tag">${catLabel} · ${(m.tags || []).slice(0,4).join(', ')}${cat === 'general' ? '' : ''} · 🔒 local${hashMark}</span>
+    </div>`;
+  }).join('');
 }
 
 function sendChat() {
@@ -2018,6 +2056,103 @@ function rankRelevantMemories(query, memories, limit) {
 }
 
 // ═══════════════════════════════════════════════════════════
+// MEMORY ENHANCEMENT — DEL-045/046/047
+// 第一性原理：用户要的"动态图谱/类区块链可验不可看"，内核是
+// ①记忆可分类可关联 ②证据可验证 ③用户自持密钥。全部本地实现，
+// 不建图数据库、不碰链、不上传。平台接入见 DEL-048（仅用户主动）。
+// ═══════════════════════════════════════════════════════════
+
+// DEL-047: 本地脱敏——明文不出设备，仅在用户导出/生成承诺前替换敏感串。
+// 这是"数据脱敏"的真实落地，且不假装脱敏后还能无损还原。
+function redactText(text) {
+  let s = String(text || '');
+  const rules = [
+    [/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[EMAIL]'],
+    [/1[3-9]\d{9}/g, '[PHONE]'],
+    [/\b\d{17}[\dXx]\b/g, '[ID]'],
+    [/\b\d{16,19}\b/g, '[CARD]'],
+  ];
+  for (const [re, tag] of rules) s = s.replace(re, tag);
+  return s;
+}
+
+// DEL-047: 内容寻址哈希（Web Crypto SHA-256）。承诺只含哈希，不含数据本身。
+// "第三方可验不可看"= 拿到哈希者可重算比对，但无法从哈希反推记忆内容。
+async function contentHash(text) {
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text || '')));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return ''; }
+}
+
+// DEL-046: 轻量分类——关键词到 category/kind 的确定性推断，可离线运行。
+function inferCategory(text) {
+  const s = String(text || '').toLowerCase();
+  if (/工作|项目|会议|老板|同事|deadline|client|代码|需求/.test(s)) return 'work';
+  if (/生活|购物|菜|房租|家务|健身|家人|孩子/.test(s)) return 'life';
+  if (/朋友|社交|聚会|微信|社交|party|约会/.test(s)) return 'social';
+  if (/学|书|课程|知识|论文|笔记|教程/.test(s)) return 'knowledge';
+  return 'general';
+}
+const CATEGORY_LABEL = { work: '工作', life: '生活', social: '社交', knowledge: '知识', general: '随记' };
+
+function inferKind(text) {
+  const s = String(text || '');
+  if (/\.(png|jpe?g|gif|webp)\b/i.test(s) || /图片|照片|截图/.test(s)) return 'image';
+  if (/\.(mp4|mov|avi)\b/i.test(s) || /视频|录像/.test(s)) return 'video';
+  if (/\.(mp3|wav|m4a)\b/i.test(s) || /语音|录音|音频/.test(s)) return 'audio';
+  if (/\bhttps?:\/\//i.test(s)) return 'link';
+  return 'text';
+}
+
+// DEL-046: 轻量图谱——以 tag 为节点构建邻接表，不引入图数据库。
+// 返回 { nodes: [{id,label,count}], links: [{source,target,weight}] }
+function buildMemoryGraph(memories) {
+  const nodes = new Map();
+  const pair = new Map();
+  (memories || []).forEach(m => {
+    const tags = Array.isArray(m.tags) ? m.tags.slice(0, 8) : [];
+    tags.forEach(t => nodes.set(t, (nodes.get(t) || 0) + 1));
+    for (let i = 0; i < tags.length; i++) {
+      for (let j = i + 1; j < tags.length; j++) {
+        const key = [tags[i], tags[j]].sort().join('||');
+        pair.set(key, (pair.get(key) || 0) + 1);
+      }
+    }
+  });
+  const topNodes = [...nodes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30)
+    .map(([id, count]) => ({ id, label: id, count }));
+  const links = [...pair.entries()].filter(([, w]) => w >= 2).sort((a, b) => b[1] - a[1]).slice(0, 60)
+    .map(([key, weight]) => { const [source, target] = key.split('||'); return { source, target, weight }; });
+  return { nodes: topNodes, links };
+}
+
+// DEL-047: 可验证承诺清单——只输出哈希与元数据，绝不输出记忆正文。
+// 用户可把该 JSON 发布到任意公开处（Gist/自己的服务器），第三方重算比对即可验真，
+// 但看不到内容 = "可验不可看"，全程无区块链、无代币、无智能合约。
+async function buildVerifiableManifest(memories) {
+  const list = (memories || []).slice().sort((a, b) => String(a.id) - String(b.id));
+  const rows = [];
+  for (const m of list) {
+    rows.push({
+      id: String(m.id),
+      time: m.time || '',
+      category: m.category || 'general',
+      hash: await contentHash((m.redactedContent || m.content || ''))
+    });
+  }
+  const root = await contentHash(rows.map(r => r.hash).join(''));
+  return {
+    format: 'agi-verifiable-commitment-v1',
+    created: new Date().toISOString(),
+    count: rows.length,
+    rootHash: root,
+    note: '仅含 SHA-256 哈希，不含记忆正文。任何人可重算比对验证未被篡改，但无法从哈希反推内容。不含区块链/代币/智能合约。',
+    rows
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
 // APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════
 
@@ -2170,6 +2305,43 @@ function exportMemories(encrypted) {
     showAchievement('⬇️', 'Exported', filename);
   };
   doExport();
+}
+
+// DEL-047: 导出可验证承诺——只有哈希与元数据，无正文。可发布到任意公开处供第三方验真。
+async function exportCommitment() {
+  const out = document.getElementById('privacyToolResult');
+  if (!GAME.memories.length) { if (out) out.textContent = '还没有记忆，先存几条再生成承诺。'; return; }
+  if (out) out.textContent = '⏳ 正在计算 SHA-256 承诺…';
+  try {
+    const manifest = await buildVerifiableManifest(GAME.memories);
+    const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'agi-verifiable-commitment.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    if (out) out.innerHTML = `✅ 已导出 <b>${manifest.count}</b> 条承诺（仅哈希）。<br>` +
+      `根哈希：<span class="mono" style="word-break:break-all;font-size:11px;">${manifest.rootHash}</span><br>` +
+      `<span style="color:var(--sub);">把此文件发布到公开处，别人可重算比对验真，但看不到你的记忆正文。本功能不含区块链/代币/智能合约。</span>`;
+    Analytics?.track('commitment_export', { count: manifest.count });
+  } catch (e) {
+    if (out) out.textContent = '生成失败：' + esc(e.message || String(e));
+  }
+}
+
+// DEL-046: 记忆图谱统计——本地邻接表，展示 top 标签与共现关系，不上传。
+function showGraphStats() {
+  const out = document.getElementById('privacyToolResult');
+  if (!GAME.memories.length) { if (out) out.textContent = '还没有记忆，先存几条再看图谱。'; return; }
+  const g = buildMemoryGraph(GAME.memories);
+  const counts = {};
+  GAME.memories.forEach(m => { const c = m.category || inferCategory(m.content || ''); counts[c] = (counts[c] || 0) + 1; });
+  const catText = Object.entries(counts).map(([k, v]) => `${(CATEGORY_LABEL[k] || k)} ${v}`).join(' · ');
+  const topTags = g.nodes.slice(0, 8).map(n => `${n.label}(${n.count})`).join('、') || '暂无';
+  if (out) out.innerHTML = `🕸 <b>${GAME.memories.length}</b> 条记忆 · 分类：${esc(catText)}<br>` +
+    `高频标签：${esc(topTags)}<br>` +
+    `<span style="color:var(--sub);">共现关系 ${g.links.length} 组。图谱在本地即时计算，不存储、不上传；平台数据接入见 DEL-048（仅你主动导入）。</span>`;
+  Analytics?.track('memory_graph_view', { nodes: g.nodes.length, links: g.links.length });
 }
 
 async function importMemories(event) {
@@ -2573,7 +2745,69 @@ const LLMConnector = (() => {
       models: ['step-3.7-flash', 'step-3.5-turbo', 'step-3-flash'],
       defaultModel: 'step-3.7-flash',
     },
+    // ── DEL-045: 国内主流大模型（BYOK 直连，Key 只存本地，不经过本项目服务器）──
+    // 端点为 OpenAI 兼容 /chat/completions；模型名以各官方文档为准，用户可在 Custom Model 手填
+    deepseek: {
+      baseURL: 'https://api.deepseek.com',
+      models: ['deepseek-chat', 'deepseek-reasoner'],
+      defaultModel: 'deepseek-chat',
+      label: 'DeepSeek 深度求索',
+    },
+    qwen: {
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      models: ['qwen-plus', 'qwen-turbo', 'qwen-max', 'qwen3-8b'],
+      defaultModel: 'qwen-plus',
+      label: '通义千问 · 阿里云百炼',
+    },
+    doubao: {
+      baseURL: 'https://ark.cn-beijing.volces.com/api/v3',
+      models: ['doubao-seed-1-6', 'doubao-pro-32k'],
+      defaultModel: 'doubao-seed-1-6',
+      note: '豆包用「接入点 ID」(ep-xxxx) 作为 model，请在火山方舟控制台创建后手填',
+      label: '豆包 · 火山方舟',
+    },
+    glm: {
+      baseURL: 'https://open.bigmodel.cn/api/paas/v4',
+      models: ['glm-4-plus', 'glm-4-air', 'glm-4-flash'],
+      defaultModel: 'glm-4-flash',
+      label: '智谱 GLM',
+    },
+    kimi: {
+      baseURL: 'https://api.moonshot.cn/v1',
+      models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k'],
+      defaultModel: 'moonshot-v1-8k',
+      label: 'Kimi · 月之暗面',
+    },
+    minimax: {
+      baseURL: 'https://api.minimax.chat/v1',
+      models: ['MiniMax-Text-01', 'MiniMax-M1'],
+      defaultModel: 'MiniMax-Text-01',
+      label: 'MiniMax',
+    },
+    hunyuan: {
+      baseURL: 'https://api.hunyuan.cloud.tencent.com/v1',
+      models: ['hunyuan-turbo', 'hunyuan-standard', 'hunyuan-pro'],
+      defaultModel: 'hunyuan-turbo',
+      note: '腾讯混元部分服务已迁至 TokenHub，以官方文档为准',
+      label: '腾讯混元',
+    },
+    ernie: {
+      baseURL: 'https://qianfan.baidubce.com/v2',
+      models: ['ernie-4.0-8k', 'ernie-3.5-8k', 'ernie-speed-128k'],
+      defaultModel: 'ernie-speed-128k',
+      note: '百度千帆鉴权方式与其他家不同，若 Bearer 失败请用 Custom Endpoint 并参考官方文档',
+      label: '百度文心 · 千帆',
+    },
+    spark: {
+      baseURL: 'https://maas-api.cn-huabei-1.xf-yun.com/v2',
+      models: ['spark-x2.5', 'spark-x1.5'],
+      defaultModel: 'spark-x2.5',
+      note: '讯飞星火 v2 路径与模型 ID 以官方控制台为准',
+      label: '讯飞星火',
+    },
   };
+  // 只有真正走标准 /chat/completions + Bearer 的供应商才显示「模型」下拉；特殊鉴权家提示手填
+  const OPENAI_COMPAT = new Set(['openai','openrouter','local','custom','stepfun','deepseek','qwen','doubao','glm','kimi','minimax','hunyuan']);
 
   // ── State ──
   let state = {
@@ -2651,12 +2885,23 @@ const LLMConnector = (() => {
     // DEL-032: 强化 systemPrompt——结构化人格 + 回答质量标准 + 记忆注入（解决"模型很傻"）
     let systemPrompt = `You are AGI, a thoughtful personal AI assistant. The user runs you locally in their own browser and owns their data — this is a privacy-first tool, so be warm, direct, and genuinely useful.
 
-How you answer:
+Identity & honesty (DEL-049):
+- You are an AI language model, not a human and not a general AGI. Never claim consciousness, feelings, or human identity.
+- You have no blockchain, token, smart-contract, "digital immortality", or cloud-sync features. Do not claim any, even if asked.
+- You cannot browse the internet or access social media/email unless the app explicitly provides that data in this conversation. Never pretend you did.
+- If asked about capabilities you don't have, say so plainly and suggest what you CAN do.
+
+How you answer (quality bar):
 - Lead with the answer, not filler. Never start with "Great question" or "I'd be happy to help".
-- Be specific and concrete. If you don't know, say so plainly — never fabricate facts, sources, or capabilities.
+- Be specific and concrete. If you don't know, say so plainly — never fabricate facts, sources, numbers, or capabilities.
 - Match length to the question: short for simple things, structured (with **bold** and line breaks) for complex ones.
-- Use the user's memories below naturally when relevant, but never claim you "saved" or "remembered" something unless the app actually did — you cannot write to storage yourself.
-- You have no blockchain, token, or smart-contract features. Do not claim any.
+- Prefer actionable structure (short bullets, numbered steps) when the user asks "how to" or "what should I do".
+- Distinguish fact from inference: mark guesses as guesses. Never present uncertainty as certainty.
+
+Using memory (source traceability):
+- Use the user's memories below naturally when relevant. If you rely on one, you may say "你之前提过…" — but ONLY when that memory is actually listed below.
+- Never fabricate a memory that is not listed. Never claim you "saved" or "remembered" something — you cannot write to storage yourself; the app does that.
+- Respect dates: if a memory is old, treat it as possibly outdated and avoid presenting it as current without hedging.
 Current date: ${new Date().toLocaleDateString()}.`;
 
     // DEL-042: 记忆连续性——按"与当前问题的相关性 + 时间近因"检索，而非简单最近15条。
@@ -2671,8 +2916,12 @@ Current date: ${new Date().toLocaleDateString()}.`;
           : gameData.memories.slice(-8);
         if (relevant.length) {
           const memorySummary = relevant
-            .map(m => `- [${(m.time || '').slice(0, 10) || 'earlier'}] ${m.content}`).join('\n');
-          systemPrompt += `\n\nWhat you know about this user (from their own stored memories, selected for relevance to THIS question):\n${memorySummary}\nUse these to personalize your reply when relevant. If a memory is relevant, weave it in naturally — e.g. "你之前提过…". Do not fabricate memories that are not listed here.`;
+            .map(m => {
+              const cat = m.category || (typeof inferCategory === 'function' ? inferCategory(m.content || '') : 'general');
+              const catLabel = (typeof CATEGORY_LABEL !== 'undefined' && CATEGORY_LABEL[cat]) ? cat : 'note';
+              return `- [${(m.time || '').slice(0, 10) || 'earlier'}][${catLabel}] ${m.content}`;
+            }).join('\n');
+          systemPrompt += `\n\nMEMORY CONTEXT — below is the COMPLETE set of stored memories relevant to this question (selected by relevance + recency). Treat it as your only source of personal facts about this user:\n${memorySummary}\n\nRules: (1) You may reference these when relevant, e.g. "你之前提过…". (2) Do NOT invent, assume, or extrapolate personal facts beyond this list. (3) If the answer would need a fact not in this list, ask the user instead of guessing. (4) These are the user's own notes on their own device — treat them as private and never volunteer them unsolicited to third parties.`;
         }
       }
     } catch (e) {}
@@ -2696,7 +2945,19 @@ Current date: ${new Date().toLocaleDateString()}.`;
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        return { error: err.error?.message || `API error: ${response.status}` };
+        const remote = err.error?.message || err.message || '';
+        // DEL-045: 针对常见状态码给可操作提示，避免用户面对裸错误
+        let hint = '';
+        if (response.status === 401) {
+          hint = providerConfig?.note
+            ? `鉴权失败。${providerConfig.note}`
+            : 'Key 无效或鉴权方式不符，请检查密钥是否正确。';
+        } else if (response.status === 404) {
+          hint = '端点或模型名不对，请核对模型 ID（豆包需填接入点 ID ep-xxxx）。';
+        } else if (response.status === 429) {
+          hint = '请求过于频繁或额度不足，请稍后重试。';
+        }
+        return { error: (hint ? hint + ' ' : '') + (remote ? `（服务端：${remote}）` : `API error: ${response.status}`) };
       }
 
       const data = await response.json();
@@ -2765,20 +3026,26 @@ function saveLLMSettings() {
   const provider = document.getElementById('llmProvider').value;
   const apiKey = document.getElementById('llmApiKey').value.trim();
   const customUrl = document.getElementById('llmCustomUrl').value.trim();
-  
+  const model = (document.getElementById('llmModel')?.value || '').trim();
+
   if (!apiKey) {
-    document.getElementById('llmStatus').innerHTML = '<span style="color:var(--acc);">⚠️ Please enter an API key</span>';
+    document.getElementById('llmStatus').innerHTML = '<span style="color:var(--acc);">⚠️ 请先填入 API Key</span>';
     return;
   }
 
-  const result = LLMConnector.configure(provider, apiKey, customUrl ? { baseURL: customUrl } : {});
-  
+  const options = {};
+  if (customUrl) options.baseURL = customUrl;
+  if (model) options.model = model;
+  const result = LLMConnector.configure(provider, apiKey, options);
+
   if (result.success) {
-    document.getElementById('llmStatus').innerHTML = 
-      `<span style="color:var(--grn);">✅ Connected! Model: ${result.model}</span>`;
+    const cfg = LLMConnector.CONFIG[provider] || {};
+    document.getElementById('llmStatus').innerHTML =
+      `<span style="color:var(--grn);">✅ 已保存 · ${esc(cfg.label || provider)} · 模型：${esc(result.model)}</span><br>` +
+      `<span style="color:var(--muted);font-size:12px;">Key 只存本机。建议点「测试连接」确认可用。</span>`;
   } else {
-    document.getElementById('llmStatus').innerHTML = 
-      `<span style="color:var(--acc);">❌ Connection failed</span>`;
+    document.getElementById('llmStatus').innerHTML =
+      `<span style="color:var(--acc);">❌ 保存失败</span>`;
   }
 }
 
@@ -2828,10 +3095,21 @@ document.addEventListener('DOMContentLoaded', () => {
     observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
   });
 
-  // Custom URL toggle
+  // Custom URL toggle + DEL-045 供应商提示（端点/默认模型/特殊鉴权）
   document.getElementById('llmProvider')?.addEventListener('change', (e) => {
+    const p = e.target.value;
     const customRow = document.getElementById('customUrlRow');
-    if (customRow) customRow.style.display = e.target.value === 'custom' ? 'block' : 'none';
+    if (customRow) customRow.style.display = p === 'custom' ? 'block' : 'none';
+    const noteEl = document.getElementById('providerNote');
+    const cfg = (typeof LLMConnector !== 'undefined') ? LLMConnector.CONFIG[p] : null;
+    if (noteEl) {
+      if (!cfg) { noteEl.textContent = ''; return; }
+      let t = `端点：${cfg.baseURL} · 默认模型：${cfg.defaultModel || '请手填'}`;
+      if (cfg.note) t += ` · ${cfg.note}`;
+      noteEl.textContent = t;
+    }
+    const modelInput = document.getElementById('llmModel');
+    if (modelInput && cfg && !modelInput.value) modelInput.placeholder = '默认：' + (cfg.defaultModel || '请手填模型 ID');
   });
 });
 
@@ -2841,7 +3119,11 @@ function loadLLMSettings() {
     document.getElementById('llmProvider').value = status.provider || 'openai';
     document.getElementById('llmApiKey').value = '••••••••';
     document.getElementById('llmCustomUrl').value = '';
+    const modelInput = document.getElementById('llmModel');
+    if (modelInput) modelInput.value = status.model || '';
     document.getElementById('customUrlRow').style.display = status.provider === 'custom' ? 'block' : 'none';
+    // 触发一次提示刷新
+    document.getElementById('llmProvider')?.dispatchEvent(new Event('change'));
     updateLLMUsage();
   }
 }
