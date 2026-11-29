@@ -2,8 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><!-- DEL-032: 移除 user-scalable=no，允许缩放（WCAG 无障碍） -->
 <meta name="theme-color" content="#0A0A0F">
+<link rel="manifest" href="manifest.webmanifest"><!-- DEL-032: 补 PWA manifest，兑现可安装承诺 -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%94%90%3C/text%3E%3C/svg%3E">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="AGI Engine">
 <title>AGI Engine — Private AI Assistant with Encrypted Memory &amp; BYOK</title>
@@ -614,6 +616,9 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 
 textarea.input-field { font-family: inherit; }
+/* DEL-032/P0: iOS Safari 对 <16px 输入框聚焦时会强制放大页面，卡住 BYOK 配置。
+   统一地面字提到 16px（含覆盖内联 style），避免布局错乱；不用 maximum-scale 规避。 */
+input, textarea, select { font-size: 16px !important; }
 
 /* ── Language switcher ── */
 .lang-switcher { position:absolute; top:16px; right:16px; z-index:10; }
@@ -1619,14 +1624,14 @@ function sendDemoChat() {
   input.value = '';
   history.scrollTop = history.scrollHeight;
 
-  // AI response
+  // DEL-032: 登录页演示对话也诚实标注——不再用随机话术假装真实AI
   setTimeout(() => {
     const aiMsg = document.createElement('div');
     aiMsg.className = 'demo-msg ai';
-    aiMsg.textContent = AI_RESPONSES[Math.floor(Math.random() * AI_RESPONSES.length)];
+    aiMsg.innerHTML = "<b style='color:var(--amb)'>演示模式</b>：这是本地脚本预览，不是真实 AI。<br>配置你自己的 API Key 后可启用真实对话。";
     history.appendChild(aiMsg);
     history.scrollTop = history.scrollHeight;
-  }, 600 + Math.random() * 800);
+  }, 300);
 
   addXP(XP.sendChat);
 }
@@ -1710,58 +1715,60 @@ function sendChat() {
     return;
   }
 
-  // AI response — try real LLM first, fallback to simulated
+  // DEL-032: 对话智能改造——诚实标注演示模式 + 真实LLM健壮性 + 游戏化两路径共享
   const useLLM = typeof LLMConnector !== 'undefined' && LLMConnector.getStatus().enabled;
-  
+
+  // 统一的游戏化收尾（真实/演示两条路径都执行；修复原 N4 bug：真实路径从不加XP）
+  const finishTurn = () => { addXP(XP.sendChat); updateUI(); checkAchievements(); };
+  // 白名单渲染：先转义，再恢复换行与粗体，避免 innerHTML 丢格式又防注入
+  const renderAi = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+
   if (useLLM) {
     const messages = [
       ...(GAME.chatHistory || []).slice(-10),
       { role: 'user', content: text }
     ];
-    
-    LLMConnector.chat(messages).then(result => {
-      const aiMsg = document.createElement('div');
-      aiMsg.className = 'demo-msg ai';
-      if (result.error) {
-        aiMsg.innerHTML = esc(result.error) + " <span style='color:var(--muted);font-size:11px;'>(offline mode)</span>";
+    const pending = document.createElement('div');
+    pending.className = 'demo-msg ai';
+    pending.innerHTML = "<span style='color:var(--muted)'> thinking…</span>";
+    history.appendChild(pending);
+    history.scrollTop = history.scrollHeight;
+
+    // DEL-032/N4: 补 .catch()，网络错误/Key失效/模型商4xx 时内联报错并回滚，不静默失败
+    Promise.resolve(LLMConnector.chat(messages)).then(result => {
+      if (!pending.isConnected) return;
+      if (result && result.error) {
+        pending.innerHTML = renderAi('⚠ ' + result.error) +
+          " <span style='color:var(--muted);font-size:11px;'>(请到 设置 检查 API Key 与模型配置)</span>";
       } else {
-        aiMsg.innerHTML = esc(result.content);
+        const content = (result && result.content) || '（空回复）';
+        pending.innerHTML = renderAi(content);
         GAME.chatHistory.push({ role: 'user', content: text });
-        GAME.chatHistory.push({ role: 'assistant', content: result.content });
+        GAME.chatHistory.push({ role: 'assistant', content });
         if (GAME.chatHistory.length > 50) GAME.chatHistory = GAME.chatHistory.slice(-50);
-        if (typeof Analytics !== 'undefined') Analytics.track('llm_response', { len: result.content.length });
+        if (typeof Analytics !== 'undefined') Analytics.track('llm_response', { len: content.length });
       }
-      history.appendChild(aiMsg);
+      history.scrollTop = history.scrollHeight;
+    }).catch(err => {
+      if (!pending.isConnected) return;
+      // 失败回滚：把 thinking 占位替换为带原因的内联错误态（幂等，不重复发消息）
+      pending.innerHTML = '⚠ 请求失败：' + esc(err && err.message ? err.message : String(err)) +
+        " <span style='color:var(--muted);font-size:11px;'>(网络或模型商错误，请重试或检查设置)</span>";
       history.scrollTop = history.scrollHeight;
     });
+    finishTurn();
   } else {
-    // Simulated AI response (offline mode)
-    setTimeout(() => {
-    let response;
-    if (GAME.chats === 1) {
-      response = AI_GREETINGS[Math.floor(Math.random() * AI_GREETINGS.length)];
-    } else {
-      response = AI_RESPONSES[Math.floor(Math.random() * AI_RESPONSES.length)];
-    }
-
-    // Personalized: reference memories
-    if (GAME.memories.length > 0 && Math.random() > 0.5) {
-      const mem = GAME.memories[Math.floor(Math.random() * GAME.memories.length)];
-      response = `I remember you mentioned "${mem.content.substring(0, 40)}..." — that's interesting! ` + response;
-    }
-
+    // DEL-032: 诚实演示模式——明确告知不是真AI，不再假装"我记住了"
     const aiMsg = document.createElement('div');
     aiMsg.className = 'demo-msg ai';
-    aiMsg.innerHTML = response;
+    aiMsg.innerHTML = "<b style='color:var(--amb)'>演示模式</b>（未配置 API Key，以下为本地脚本回复，不是真实 AI）：<br>" +
+      "这是产品预览。到 <b>设置</b> 填入你自己的 LLM API Key，即可启用真实对话与记忆理解。<br><br>" +
+      "<span style='color:var(--muted)'>当前可先体验：存储记忆、加密备份、成就任务、导出数据。</span>";
     history.appendChild(aiMsg);
     history.scrollTop = history.scrollHeight;
-  }, 500 + Math.random() * 1000);
-
-  addXP(XP.sendChat);
-  updateUI();
-  checkAchievements();
-} // closes else branch
-} // FIXED: closes sendChat() — original file was missing this brace
+    finishTurn();
+  }
+} // DEL-032: closes sendChat()
 
 // ═══════════════════════════════════════════════════════════
 // DAILY REWARDS
@@ -2606,15 +2613,24 @@ const LLMConnector = (() => {
       headers['anthropic-dangerous-direct-browser-access'] = 'true'; // For browser use
     }
 
-    // Add memory context if available
-    let systemPrompt = `You are AGI, a personal AI assistant that runs locally in the user's browser. You have access to the user's stored memories (preferences, habits, goals). Be helpful, concise, and personalized. Current date: ${new Date().toLocaleDateString()}.`;
+    // DEL-032: 强化 systemPrompt——结构化人格 + 回答质量标准 + 记忆注入（解决"模型很傻"）
+    let systemPrompt = `You are AGI, a thoughtful personal AI assistant. The user runs you locally in their own browser and owns their data — this is a privacy-first tool, so be warm, direct, and genuinely useful.
 
-    // Inject memories into system prompt
+How you answer:
+- Lead with the answer, not filler. Never start with "Great question" or "I'd be happy to help".
+- Be specific and concrete. If you don't know, say so plainly — never fabricate facts, sources, or capabilities.
+- Match length to the question: short for simple things, structured (with **bold** and line breaks) for complex ones.
+- Use the user's memories below naturally when relevant, but never claim you "saved" or "remembered" something unless the app actually did — you cannot write to storage yourself.
+- You have no blockchain, token, or smart-contract features. Do not claim any.
+Current date: ${new Date().toLocaleDateString()}.`;
+
+    // Inject memories into system prompt（带时间标记，按相关性取最近 15 条）
     try {
       const gameData = JSON.parse(localStorage.getItem('agi_game_v3') || '{}');
       if (gameData.memories && gameData.memories.length > 0) {
-        const memorySummary = gameData.memories.slice(-10).map(m => m.content).join('\n- ');
-        systemPrompt += `\n\nUser's recent memories:\n- ${memorySummary}`;
+        const memorySummary = gameData.memories.slice(-15)
+          .map(m => `- [${(m.time || '').slice(0, 10) || 'earlier'}] ${m.content}`).join('\n');
+        systemPrompt += `\n\nWhat you know about this user (from their own stored memories):\n${memorySummary}\nUse these to personalize your reply when relevant.`;
       }
     } catch (e) {}
 
@@ -2870,6 +2886,16 @@ document.addEventListener('DOMContentLoaded', () => {
   buildLangMenu();
   setLang(detectLang());
 });
+</script>
+
+<script>
+/* DEL-032: 注册 Service Worker —— 兑现"本地优先 / 断网可用 / 可安装"承诺。
+ * 失败不影响主应用（http 或不支持时静默跳过）。 */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
 </script>
 
 </body>
