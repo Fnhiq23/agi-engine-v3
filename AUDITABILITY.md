@@ -25,8 +25,8 @@ DEL-025 · 专员F·可审计性工程师
 <!-- HASH_TABLE_BEGIN -->
 | 文件 | 用途 | SHA-256 | 开源状态 |
 | --- | --- | --- | --- |
-| `app.html` | 单文件 PWA 主体，内含 SecureVault 加密内核 | `3ef1ac278e3c942dd31f6ace949a1060118ff25244ce623a9fed9c174cdee241` | 开源（MIT） |
-| `index.html` | 官网首页，对外声明零上传与开源可审计 | `081110a04e13d15beffcd1dbf11c246a470909f7e6b2426098b33142b04bb59d` | 开源（MIT） |
+| `app.html` | 单文件 PWA 主体，内含 SecureVault 加密内核 | `18728d22f7ee53cc643ab0110685904cb06032a0162c85020ecefcd55fa17f70` | 开源（MIT） |
+| `index.html` | 官网首页，对外声明零上传与开源可审计 | `53e3ace0edf07ee39946b42f98dd50cf51f514f6e4853d7541891a5a3614d23c` | 开源（MIT） |
 | `server/server.js` | 本地服务端程序（即 server.js） | `f6fcb090b1c70402cbc7c1d99efd67349104ce8604e51888612c7b89228516bd` | 开源（MIT） |
 | `LICENSE` | MIT 许可证全文 | `16dee154072a71de5bb9c4c3e0c9478bf6ab36c467f4851f1ed79f92bd8bcd9b` | 开源（MIT） |
 | `NOTICE` | 版权与第三方归属声明 | `b80e94589dfc48c4938f828bde6950093edbef89a0da45eae4a9b372a4e05d2d` | 开源（MIT） |
