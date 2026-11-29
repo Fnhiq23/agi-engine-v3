@@ -509,7 +509,7 @@ const server = http.createServer(async (req, res) => {
         type: b.type,
         surface,
         clientId: String(b.clientId || 'anon').slice(0, 64),
-        channel: String(b.channel || 'direct').slice(0, 32),
+        channel: String(b.channel || 'direct').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32) || 'direct', // DEL-026/N3: 白名单防看板XSS
         data: cleanData,
       });
       prune(); saveDB();
@@ -558,7 +558,7 @@ const server = http.createServer(async (req, res) => {
         id: 'CLM-' + crypto.randomBytes(4).toString('hex').toUpperCase(),
         ts: new Date().toISOString(),
         email, plan, txn, clientId,
-        channel: String(b.channel || 'direct').slice(0, 32),
+        channel: String(b.channel || 'direct').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32) || 'direct', // DEL-026/N3: 白名单防看板XSS
         refCode: String(b.refCode || '').slice(0, 16).toUpperCase().replace(/[^A-Z0-9-]/g, ''),
         status: 'PENDING',
         reviewedAt: null, reviewedBy: null,
@@ -677,7 +677,10 @@ const server = http.createServer(async (req, res) => {
         qualified: mine.filter(c => c.status !== 'REJECTED').length,
         pending: mine.filter(c => c.status === 'PENDING').length,
         creditedMonths: mine.filter(c => c.status === 'CREDITED').length,
-        balanceUSD: mine.filter(c => c.status === 'PENDING').reduce((n, c) => n + c.amount * 0.2, 0).toFixed(2),
+        // DEL-026/N5: 现金余额口径对齐 DEL-021 状态机——未支付的 PENDING+CREDITED 都算，
+        // 否则佣金一验签转 CREDITED 余额就归零，推广者前台看到的数字会误导。
+        balanceUSD: mine.filter(c => c.status === 'PENDING' || c.status === 'CREDITED').reduce((n, c) => n + c.amount * 0.2, 0).toFixed(2),
+        paidUSD: mine.filter(c => c.status === 'PAID').reduce((n, c) => n + c.amount * 0.2, 0).toFixed(2),
         note: 'Cash commission (20%) requires founder confirmation + PayPal Payouts. Free-months mode is active.',
       });
     }
@@ -765,12 +768,18 @@ const server = http.createServer(async (req, res) => {
       });
 
       if (result.verified && event) {
+        // DEL-026/N2: 事件幂等——PayPal 可能重投同一事件；用 event.id 去重，防止单笔订单重复入账。
+        const eventId = String(event.id || '');
+        if (eventId && db.payments.some(p => p.eventId === eventId)) {
+          prune(); saveDB();
+          return json(res, 200, { received: true, verified: true, duplicate: true });
+        }
         const et = event.event_type;
         const res0 = event.resource || {};
-        // One-time payment events only. PAYMENT.SALE.COMPLETED with a billing
-        // agreement is a subscription renewal and is handled separately below.
+        // DEL-026/N2: CHECKOUT.ORDER.APPROVED 仅表示"批准订单"，资金尚未捕获，
+        // 不能计入收入（否则单笔订单会被 APPROVED + CAPTURED 双计）。只认实际资金事件。
         const isRenewal = et === 'PAYMENT.SALE.COMPLETED' && (res0.billing_agreement_id || res0.custom_id);
-        if ((et === 'CHECKOUT.ORDER.APPROVED' || et === 'PAYMENT.CAPTURE.COMPLETED' || et === 'PAYMENT.SALE.COMPLETED') && !isRenewal) {
+        if ((et === 'PAYMENT.CAPTURE.COMPLETED' || et === 'PAYMENT.SALE.COMPLETED') && !isRenewal) {
           const rawCustom = res0.custom_id || (res0.purchase_units && res0.purchase_units[0] && res0.purchase_units[0].custom_id) || '';
           const parsed = parseCustomId(rawCustom);
           const clientId = parsed.clientId;
@@ -793,15 +802,20 @@ const server = http.createServer(async (req, res) => {
               ts: now.toISOString(),
             };
           }
-          db.payments.push({
-            ts: now.toISOString(),
-            amount: info.amount,
-            plan: info.plan,
-            orderId,
-            clientId,
-            eventType: et,
-            channel: res0.channel || 'direct',
-          });
+          // DEL-026/N2: 双保险——按 orderId 再查一次（不同 PayPal 事件类型的 orderId 可能是 capture id）
+          const alreadyRecorded = orderId && db.payments.some(p => normalizeTxn(p.orderId) === normalizeTxn(orderId));
+          if (!alreadyRecorded) {
+            db.payments.push({
+              ts: now.toISOString(),
+              amount: info.amount,
+              plan: info.plan,
+              orderId,
+              clientId,
+              eventType: et,
+              eventId,
+              channel: res0.channel || 'direct',
+            });
+          }
           recordCommission(refCode, clientId, orderId, info.amount, info.plan, 'free-months');
           // DEL-021: 已验签支付 → 分润自动转 CREDITED（若有对应 PENDING commission）
           if (orderId) creditCommissionForOrder(orderId, 'webhook-one-time');
