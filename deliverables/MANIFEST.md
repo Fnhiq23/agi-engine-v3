@@ -22,8 +22,14 @@
 | DEL-015 | DEL-015-官网KPI与数据体系.md | — | 580 | 官网KPI数据官 | 已交付·埋点落地 |
 | DEL-016 | DEL-016-第三轮官网落地总纲.md | — | — | 创始人 | 已签发 |
 | DEL-017 | DEL-017-第一性原理感知管道修复总纲.md | — | — | 创始人 | 已签发·代码落地 |
+| DEL-018 | DEL-018-支付即激活闭环.md | — | — | 创始人 | 已签发·代码落地 |
+| DEL-019 | SECURITY.md / IP_BOUNDARY.md / NOTICE | — | — | 专员B·知识产权防线官 | 已交付·公开文档落地 |
+| DEL-020 | DEL-020-全球免费流量弹药与UTM归因.md + growth/UTM_TRACKING.md | — | — | 专员C·全球流量增长官 | 已交付 |
+| DEL-021 | DEL-021-分润状态机与闭环.md | — | — | 创始人 | 已签发·代码落地 |
+| DEL-022 | DEL-022-全局审计与优化清单.md | — | 188 | 专员E·全局审计官 | 已交付 |
+| DEL-023 | DEL-023-第四轮创始人总纲与五专员作战总结.md | — | — | 创始人 | 已签发 |
 
-**合计**：14 位专员 + 4 份创始人总纲/总结，17 份产物。
+**合计**：17 位专员产出 + 6 份创始人总纲/总结，23 份产物。
 
 ## 编码规则
 - `DEL-NNN`：Deliverable（交付物）三位序号。
@@ -43,6 +49,12 @@
 - DEL-014 → 免费流量作战弹药（供创始人本人发布）
 - DEL-015 → 官网埋点（surface=site）、`/api/event` 扩展、`/api/report` 的 site 段、dashboard KPI 卡片；修复 `agi_ref_by` bug
 - DEL-017 → `app.html`（BACKEND_BASE 注入 + Analytics 桥接 + 漏斗触发点）、`index.html`（#heroCta 修复 + 主 CTA 归类 + 转化文案/锚定统一）、`server/server.js`（WAPS 7 日口径 + 白名单补齐）、`dashboard.html`（官网漏斗卡片）、`daily_report_email.py`（WAPS/官网漏斗/推荐段 + 货币符号）
+- DEL-018 → `server/server.js`（`findVerifiedPayment` + claim 自动核销：验签支付秒开）
+- DEL-019 → `SECURITY.md`（负责任披露）+ `IP_BOUNDARY.md`（防克隆务实防线）+ `NOTICE`（商标声明强化）+ `README.md`（导航）
+- DEL-020 → `growth/UTM_TRACKING.md`（UTM→src/ref 映射 + 验证 SOP）；发布弹药供本人账号使用
+- DEL-021 → `server/server.js`（`creditCommissionForOrder`：PENDING→CREDITED + 报表分润字段）
+- DEL-022 → 全局审计 + 三个 P0 风险；本轮已加 `EDGE_SHARECODE` 可选应用层锁（`server.js`）
+- DEL-023 → 创始人总纲（收入分解式 + 五专员编制 + 诚实判定）
 
 ## 第三轮入口结构
 - 根 `index.html` = 官网（营销首页，转化容器）
@@ -59,3 +71,4 @@
 - 第二轮（开源+分润+KPI）：2026-11-27
 - 关联仓库：Fnhiq23/agi-engine-v3
 - 第四轮（感知管道修复）：2026-11-27 — DEL-017，修复 App 端"感知失灵"，WAPS 改真实周口径，定价锚定统一
+- 第五轮（支付闭环 + 生态 + IP + 审计）：2026-11-29 — DEL-018~023，claim 自动核销、分润状态机、知识产权防线、流量弹药、全局审计
