@@ -71,9 +71,11 @@ button:hover{border-color:var(--pri)}
 
 <script>
 const fmt = n => Number(n||0).toLocaleString();
+// DEL-022: 透传当前 URL 的 sharecode 到 /api/report，兼容 edge 层与应用层锁
+const _sc = new URLSearchParams(location.search).get('sharecode') || '';
 async function load(){
   try{
-    const r = await fetch('/api/report');
+    const r = await fetch('/api/report' + (_sc ? ('?sharecode=' + encodeURIComponent(_sc)) : ''));
     const d = await r.json();
     document.getElementById('upd').textContent = new Date(d.generatedAt).toLocaleString('zh-CN');
     document.getElementById('srcBadge').textContent = d.source.toUpperCase();
@@ -90,7 +92,11 @@ async function load(){
       <div class="card"><div class="label">今日激活</div><div class="value">${fmt(t.activations)}</div></div>
       <div class="card"><div class="label">今日付款</div><div class="value grn">${fmt(t.payments)}</div></div>
       <div class="card"><div class="label">今日收入 (USD)</div><div class="value grn">$${fmt(t.revenue)}</div></div>
-      <div class="card"><div class="label">活跃订阅</div><div class="value amb">${fmt(d.subscriptions.active)}</div></div>`;
+      <div class="card"><div class="label">活跃订阅</div><div class="value amb">${fmt(d.subscriptions.active)}</div></div>
+      <div class="card"><div class="label">Hero 曝光→点击</div><div class="value">${fmt(s.heroCtaViews||0)} → ${fmt(s.heroCtaClicks||0)}</div></div>
+      <div class="card"><div class="label">定价区浏览</div><div class="value">${fmt(s.pricingViews||0)}</div></div>
+      <div class="card"><div class="label">官网独立访客</div><div class="value">${fmt(s.uniqueVisitors||0)}</div></div>
+      <div class="card"><div class="label">推荐码 / 点击</div><div class="value amb">${fmt((d.referral||{}).codes||0)} / ${fmt((d.referral||{}).clicks||0)}</div></div>`;
 
     // Funnel
     const f = d.funnel;
