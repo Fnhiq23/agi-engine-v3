@@ -922,8 +922,8 @@ textarea.input-field { font-family: inherit; }
       <div class="card" style="border-color:var(--pri);">
         <div class="card-title">🔐 Privacy Vault (real encryption)</div>
         <div style="font-size:12px;color:var(--muted);line-height:1.7;margin-bottom:14px;">
-          Set a passphrase to encrypt your memories on this device with <strong style="color:var(--pri);">AES-256-GCM</strong> (PBKDF2, 210k iterations).
-          Your passphrase is never stored or sent anywhere — if you lose it, your data cannot be recovered.
+          用口令对本设备记忆生成 AES-256-GCM 加密副本（PBKDF2, 210k 次迭代）。口令从不存储或发送——丢失将无法解密副本。
+          <strong style="color:var(--acc);">诚实说明</strong>：加密的是可导出的副本；工作正本仍以明文存在本设备 localStorage。Vault 防的是云端上传与未授权访问，不防能读取你设备存储的攻击者。若需真正的"静态加密正本"，请知悉此版本尚未实现。
         </div>
         <div id="vaultStatus" style="font-size:12px;margin-bottom:12px;color:var(--amb);">Vault: not set up</div>
         <div style="margin-bottom:10px;">
@@ -2065,7 +2065,7 @@ async function setupVault() {
     }
     localStorage.setItem('agi_vault_memories', JSON.stringify(encMemories));
     SecureVault.setLocked(false);
-    if (statusEl) statusEl.innerHTML = '<span style="color:var(--grn);">✓ Vault active — ' + encMemories.length + ' memories encrypted with AES-256-GCM.</span>';
+    if (statusEl) statusEl.innerHTML = '<span style="color:var(--grn);">✓ 加密副本已生成：' + encMemories.length + ' 条记忆已用 AES-256-GCM 加密导出。注意：工作正本仍以明文存于本设备 localStorage，Vault 防的是云端上传与未授权访问，不防能读取你设备的攻击者。</span>';
     showAchievement('🔐', 'Vault Enabled', 'Your memories are now encrypted on this device.');
   } catch (e) {
     if (statusEl) statusEl.innerHTML = '<span style="color:var(--acc);">Encryption failed: ' + (e.message || e) + '</span>';
@@ -2083,7 +2083,7 @@ async function lockVault() {
   const statusEl = document.getElementById('vaultStatus');
   if (ok === true) {
     SecureVault.setLocked(true);
-    if (statusEl) statusEl.innerHTML = '<span style="color:var(--amb);">🔒 Vault locked. Memories are encrypted at rest.</span>';
+    if (statusEl) statusEl.innerHTML = '<span style="color:var(--amb);">🔒 已锁定：加密副本需口令解密。工作正本仍在本地，请知悉这一诚实边界。</span>';
   } else if (ok === false) {
     if (statusEl) statusEl.innerHTML = '<span style="color:var(--acc);">Wrong passphrase.</span>';
   } else {
@@ -2214,7 +2214,7 @@ renderMemories = function() {
   if (hasVault) {
     el.innerHTML = SecureVault.isLocked()
       ? '<span style="color:var(--amb);">🔒 Vault locked</span>'
-      : '<span style="color:var(--grn);">✓ Vault active (encrypted at rest)</span>';
+      : '<span style="color:var(--grn);">✓ 加密副本已就绪（工作正本仍为本地明文，详见下方说明）</span>';
   }
 })();
 
