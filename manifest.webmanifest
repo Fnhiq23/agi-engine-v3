@@ -1,0 +1,20 @@
+{
+  "name": "AGI Engine — 本地加密 AI 助手",
+  "short_name": "AGI Engine",
+  "description": "本地优先、隐私加密的 AI 记忆助手。自带 API Key，数据只在你设备。",
+  "start_url": "./app.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0A0A0F",
+  "theme_color": "#0A0A0F",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%230A0A0F'/%3E%3Ctext x='256' y='340' font-size='260' text-anchor='middle'%3E%F0%9F%94%90%3C/text%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
