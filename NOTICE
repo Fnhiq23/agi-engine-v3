@@ -1,18 +1,39 @@
-AGI Engine is a trademark of the project owner. The MIT license grants rights
-to the software code only, not to the name, logos, or official branding.
-Modified or derivative builds must not use "AGI Engine" in a way that implies
-endorsement or official status.
+DEL-019 · 专员B·知识产权防线官
 
-Official channels (the only ones authorized by the owner):
-- Source: GitHub repository Fnhiq23/agi-engine-v3
-- Demo: the GitHub Pages site linked from that repository
-- Support / contact: 80306495@qq.com
+# NOTICE — 商标、官方渠道与数据说明
 
-Any other domain or distribution claiming to be official is unauthorized.
+## 商标声明（Trademark）
+
+AGI Engine is a trademark of Fnhiq23. Unauthorized use is prohibited.
+"AGI Engine" 名称、Logo 与官方标识的权利归 Fnhiq23 所有。
+
+MIT License 仅授予**软件代码**的使用权，**不授予**名称、Logo 或官方品牌标识的使用权。
+任何 fork、修改或衍生版本：
+
+- 必须改名并移除 "AGI Engine" 名称与官方标识；
+- 不得以任何方式暗示由 Fnhiq23 官方发布、背书、赞助或与之关联；
+- 不得使用官方渠道清单之外的域名或分发方式自称"官方"。
+
+商标权具有地域性；在商标申请/注册完成前，上述声明主要起**警示与证据留存**作用。本文件不构成法律建议。
+
+## 官方渠道（唯一授权清单）
+
+以下为唯一经所有者授权的官方渠道：
+
+- 源码：GitHub 仓库 `Fnhiq23/agi-engine-v3`
+- 演示 / 官网：上述仓库链接的 GitHub Pages 站点
+- 支持 / 联系邮箱：80306495@qq.com
+
+任何未在本清单中列出的域名、账号或分发渠道自称官方，均属未经授权。
+
+## 安全披露
+
+发现安全漏洞请**私下**联系 80306495@qq.com，不要开公开 issue；详见 [SECURITY.md](SECURITY.md)。
+开源边界与防克隆说明见 [IP_BOUNDARY.md](IP_BOUNDARY.md)。
 
 ---
 
-隐私与数据说明（真实实现，非营销话术）：
+## 隐私与数据说明（真实实现，非营销话术）
 - 记忆/笔记默认保存在用户自己的浏览器 localStorage；用户可启用 Privacy Vault，
   使用 AES-256-GCM + PBKDF2（210,000 次迭代）本地加密，口令由用户自持。
 - LLM 调用由用户自带 API Key，直连用户选择的模型商，不经过本项目服务器。
