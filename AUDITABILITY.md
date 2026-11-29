@@ -25,7 +25,7 @@ DEL-025 · 专员F·可审计性工程师
 <!-- HASH_TABLE_BEGIN -->
 | 文件 | 用途 | SHA-256 | 开源状态 |
 | --- | --- | --- | --- |
-| `app.html` | 单文件 PWA 主体，内含 SecureVault 加密内核 | `18728d22f7ee53cc643ab0110685904cb06032a0162c85020ecefcd55fa17f70` | 开源（MIT） |
+| `app.html` | 单文件 PWA 主体，内含 SecureVault 加密内核 | `ab6af3295a4932adc5c9a4e08eb8230725a8c0800b8597b6158855dab480ae09` | 开源（MIT） |
 | `index.html` | 官网首页，对外声明零上传与开源可审计 | `53e3ace0edf07ee39946b42f98dd50cf51f514f6e4853d7541891a5a3614d23c` | 开源（MIT） |
 | `server/server.js` | 本地服务端程序（即 server.js） | `f6fcb090b1c70402cbc7c1d99efd67349104ce8604e51888612c7b89228516bd` | 开源（MIT） |
 | `LICENSE` | MIT 许可证全文 | `16dee154072a71de5bb9c4c3e0c9478bf6ab36c467f4851f1ed79f92bd8bcd9b` | 开源（MIT） |
