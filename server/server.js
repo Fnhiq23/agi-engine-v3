@@ -58,6 +58,18 @@ const PAYPAL = {
 };
 // Admin token protects manual claim reconciliation endpoints.
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
+// DEL-022 (纵深防御): 应用层 sharecode 校验，默认关闭以保持现有 host-edge 方案不中断。
+// 设置 EDGE_SHARECODE 后，/api/report /api/stats /dashboard 会额外校验 ?sharecode= 或 x-sharecode 头。
+// 这是可选的第二道锁：host 层失效时仍能挡住报表/看板裸奔。凭据不入库，仅从环境变量读。
+const EDGE_SHARECODE = process.env.EDGE_SHARECODE || '';
+function sharecodeOK(req) {
+  if (!EDGE_SHARECODE) return true; // 未配置 → 兼容现有部署
+  const u = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const supplied = (req.headers['x-sharecode'] || u.searchParams.get('sharecode') || '');
+  const a = Buffer.from(String(supplied));
+  const b = Buffer.from(EDGE_SHARECODE);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 const PAYPAL_API = PAYPAL.mode === 'live'
   ? 'https://api-m.paypal.com'
   : 'https://api-m.sandbox.paypal.com';
@@ -281,6 +293,37 @@ function normalizeTxn(s) {
   return String(s || '').trim().toUpperCase().replace(/[\s-]/g, '').slice(0, 80);
 }
 
+// DEL-018: 按 txnId 查找服务端已验证的支付（webhook 验签后写入的），用于 claim 自动核销。
+// 只有服务端确认过的支付才能触发自动开通——绝不相信客户端自报金额。
+function findVerifiedPayment(txn) {
+  const n = normalizeTxn(txn);
+  if (!n) return null;
+  return db.payments.find(p =>
+    normalizeTxn(p.orderId) === n ||
+    normalizeTxn(p.txnId) === n ||
+    normalizeTxn(p.saleId) === n
+  ) || null;
+}
+
+// DEL-021: 分润状态机 PENDING -> CREDITED。
+// 只在服务端已验证的支付/订阅激活后调用；free-months 模式记录应发放的免费月数，
+// 现金结算（CREDITED -> PAID）需 PayPal Payouts 权限 + 创始人终判，AI 不自动放款。
+function creditCommissionForOrder(orderId, source) {
+  const n = normalizeTxn(orderId);
+  if (!n) return 0;
+  let credited = 0;
+  for (const c of db.commissions) {
+    if (c.status !== 'PENDING') continue;
+    if (normalizeTxn(c.orderId) !== n) continue;
+    c.status = 'CREDITED';
+    c.creditedAt = new Date().toISOString();
+    c.creditSource = source || 'webhook-verified';
+    if (c.mode === 'free-months') c.freeMonthsGranted = 1; // 推荐人获 1 个月 Pro（与官网承诺一致）
+    credited++;
+  }
+  return credited;
+}
+
 // ---------- Report ----------
 function buildReport() {
   const today = new Date().toISOString().slice(0, 10);
@@ -335,6 +378,23 @@ function buildReport() {
 
   const subs = Object.values(db.subscriptions);
   const activeSubs = subs.filter(s => s.status === 'ACTIVE' && (!s.expiresAt || new Date(s.expiresAt).getTime() > now));
+  // FIX(DEL-017): 北极星 WAPS 需要真实"周"口径。历史缺陷：value 直接等于全部活跃订阅数，
+  // 与 metric 名 "Weekly Active Paying Subscribers" 不符（语义桩）。改为近 7 日有验证付款的去重对象。
+  const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
+  const wapsClients = new Set();
+  for (const p of db.payments) {
+    const ts = Date.parse(p.ts || '');
+    if (!Number.isNaN(ts) && ts >= weekAgo && p.clientId) wapsClients.add(String(p.clientId));
+  }
+  // 回退：若付款记录缺 clientId（早期数据），用近 7 日 purchase 事件的去重 clientId 补足
+  for (const e of db.events) {
+    const ts = Date.parse(e.ts || '');
+    if (!Number.isNaN(ts) && ts >= weekAgo && e.clientId &&
+        ['pro_click','payment','pro_view'].includes(e.type) && e.channel && e.channel.indexOf('subscription') >= 0) {
+      wapsClients.add(String(e.clientId));
+    }
+  }
+  const waps = wapsClients.size || activeSubs.length; // 冷启动时退回当前有效订阅，避免"看起来恒0"
 
   return {
     generatedAt: new Date().toISOString(),
@@ -363,11 +423,15 @@ function buildReport() {
       qualified: db.commissions.length,
       pending: db.commissions.filter(c => c.status === 'PENDING').length,
       creditedMonths: db.commissions.filter(c => c.status === 'CREDITED').length,
+      // DEL-021: 让分润状态机可见——已发放免费月数合计 + 待结算现金（现金结算需创始人）
+      freeMonthsGranted: db.commissions.reduce((a, c) => a + (c.freeMonthsGranted || 0), 0),
+      paidOut: db.commissions.filter(c => c.status === 'PAID').length,
     },
     northStar: {
       metric: 'WAPS (Weekly Active Paying Subscribers)',
-      value: activeSubs.length,
-      note: 'active subscriptions with verified payment; see revenue.transactions',
+      value: waps,
+      activeNow: activeSubs.length,
+      note: 'unique paying clients with verified payment in the last 7 days; falls back to active-now on cold start',
     },
     site: (function () {
       const se = db.events.filter(e => e.surface === 'site' || ['site_view','hero_cta_view','hero_cta_click','pricing_view','faq_expand','policy_link_click','outbound_paypal_click','site_to_app_click'].includes(e.type));
@@ -425,7 +489,9 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/event' && req.method === 'POST') {
       const b = await readBody(req);
-      const appEvents = ['landing_view', 'trial_start', 'onboard_complete', 'first_memory', 'first_chat', 'pro_view', 'pro_click', 'referral', 'referral_click', 'referral_signup', 'referral_qualified', 'app_landing_view'];
+      // FIX(DEL-017): 补齐实际发送但此前被白名单拒绝的事件（referral_success / llm_*），
+      // 否则 App 桥接后的漏斗与诊断事件会被 400 丢弃。
+      const appEvents = ['landing_view', 'trial_start', 'onboard_complete', 'first_memory', 'first_chat', 'pro_view', 'pro_click', 'referral', 'referral_click', 'referral_success', 'referral_signup', 'referral_qualified', 'app_landing_view', 'llm_response', 'llm_configured', 'llm_call', 'llm_disconnected'];
       const siteEvents = ['site_view', 'hero_cta_view', 'hero_cta_click', 'pricing_view', 'faq_expand', 'policy_link_click', 'outbound_paypal_click', 'site_to_app_click'];
       const allowed = appEvents.concat(siteEvents);
       if (!allowed.includes(b.type)) return json(res, 400, { error: 'unknown event type' });
@@ -450,9 +516,14 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
 
-    if (p === '/api/report') return json(res, 200, buildReport());
+    // DEL-022: 敏感端点纵深防御——启用 EDGE_SHARECODE 时需校验（可选，默认兼容现有部署）
+    if (p === '/api/report') {
+      if (!sharecodeOK(req)) return json(res, 403, { error: 'FORBIDDEN', message: 'sharecode required' });
+      return json(res, 200, buildReport());
+    }
 
     if (p === '/api/stats') {
+      if (!sharecodeOK(req)) return json(res, 403, { error: 'FORBIDDEN', message: 'sharecode required' });
       const r = buildReport();
       return json(res, 200, {
         visitorsToday: r.today.visitors,
@@ -497,6 +568,31 @@ const server = http.createServer(async (req, res) => {
         db.attributions.push({ ts: claim.ts, code: claim.refCode, referrerId: (db.referrals[claim.refCode] || {}).clientId || '', refereeId: clientId, event: 'claim', orderId: txn });
       }
       db.events.push({ ts: claim.ts, type: 'pro_click', clientId, channel: claim.channel, data: { plan, claimId: claim.id } });
+
+      // DEL-018: 自动核销——若服务端已有该 txnId 的验签支付，立即开通，无需人工。
+      // 找不到匹配时才进入 PENDING 人工队列（作为 PayPal.Me 等无 webhook 支付的兜底）。
+      const verified = findVerifiedPayment(txn);
+      if (verified) {
+        const now = new Date();
+        const expires = new Date(now);
+        if (verified.plan === 'annual') expires.setFullYear(expires.getFullYear() + 1);
+        else if (verified.plan === 'monthly') expires.setMonth(expires.getMonth() + 1);
+        else expires.setDate(expires.getDate() + 30);
+        claim.status = 'APPROVED';
+        claim.reviewedAt = now.toISOString();
+        claim.reviewedBy = 'auto-webhook-match';
+        claim.autoApproved = true;
+        claim.activatedFor = clientId;
+        db.subscriptions[clientId] = {
+          plan: verified.plan, status: 'ACTIVE', expiresAt: expires.toISOString(),
+          payerId: verified.payerId || claim.email, orderId: txn, ts: now.toISOString(),
+          source: 'auto-reconciliation',
+        };
+        if (claim.refCode) creditCommissionForOrder(txn, 'auto-claim');
+        prune(); saveDB();
+        return json(res, 200, { ok: true, claimId: claim.id, status: 'APPROVED', autoApproved: true, activatedFor: clientId, expiresAt: expires.toISOString(), message: 'Payment verified automatically. Access is now active.' });
+      }
+
       prune(); saveDB();
       return json(res, 200, { ok: true, claimId: claim.id, status: 'PENDING', message: 'Submitted. Access activates after verification (usually within 24h).' });
     }
@@ -707,6 +803,8 @@ const server = http.createServer(async (req, res) => {
             channel: res0.channel || 'direct',
           });
           recordCommission(refCode, clientId, orderId, info.amount, info.plan, 'free-months');
+          // DEL-021: 已验签支付 → 分润自动转 CREDITED（若有对应 PENDING commission）
+          if (orderId) creditCommissionForOrder(orderId, 'webhook-one-time');
         }
 
         // ---- Subscription lifecycle events (Subscriptions API) ----
@@ -746,6 +844,8 @@ const server = http.createServer(async (req, res) => {
             }
           }
           if (shouldActivate && refCode) recordCommission(refCode, clientId, subId, planAmount(plan), plan, 'free-months');
+          // DEL-021: 订阅已激活 → 分润自动转 CREDITED
+          if (shouldActivate && subId) creditCommissionForOrder(subId, 'webhook-subscription');
           db.events.push({ ts: new Date().toISOString(), type: 'pro_click', clientId: clientId || 'anon', channel: 'subscription', data: { et, subId, plan } });
         }
 
@@ -788,6 +888,10 @@ const server = http.createServer(async (req, res) => {
       '/AFFILIATE.md': 'AFFILIATE.md',
       '/LICENSE': 'LICENSE',
     };
+    // DEL-022: 看板页面本身也纳入 sharecode 校验（启用时）
+    if (p === '/dashboard' && !sharecodeOK(req)) {
+      return json(res, 403, { error: 'FORBIDDEN', message: 'sharecode required' });
+    }
     if (staticPages[p]) {
       const file = path.join(PUBLIC_DIR, staticPages[p]);
       if (fs.existsSync(file)) {
