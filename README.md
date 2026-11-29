@@ -23,6 +23,8 @@
 | 了解我们如何保护你的数据 | [隐私政策](privacy.html) · [服务条款](terms.html) · [退款政策](refund.html) · [FAQ](faq.html) |
 | 了解开源边界（哪些公开 / 哪些永不公开） | [NOTICE](NOTICE) · [DEL-007 分层开源战略](deliverables/DEL-007-分层开源战略.md) |
 | 看真实变现能力与 KPI | [DEL-010 变现审计](deliverables/DEL-010-真实变现能力审计与KPI.md) |
+| 报告安全漏洞（负责任披露） | [SECURITY.md](SECURITY.md) |
+| 了解防克隆与知识产权边界 | [IP_BOUNDARY.md](IP_BOUNDARY.md) · [NOTICE](NOTICE) |
 
 **许可**：代码 MIT（见 [LICENSE](LICENSE)），名称与官方渠道见 [NOTICE](NOTICE)。
 **联系**：80306495@qq.com · 官方仓库 `Fnhiq23/agi-engine-v3`。
@@ -141,20 +143,3 @@ node server.js                    # 默认 http://localhost:3000
 # 打开 http://localhost:3000/dashboard 看真实数据看板
 # 配置 PayPal：先 cp .env.example .env 并填写，然后设置环境变量启动
 ```
-
----
-
-## 🎁 Side project: GitWrapped
-
-Ever wondered how much code you actually shipped in the last 90 days?
-GitHub knows, but it won't tell you — it just shows a grid of green squares.
-
-I built **GitWrapped**: type a GitHub username, and your browser draws a
-1080×1350 card — commit count, most active repo, active days, longest streak.
-No login, no token, no backend, nothing stored. Runs entirely client-side,
-so it costs $0 no matter how many people use it.
-
-- 🔗 **[Generate your GitWrapped card](https://fnhiq23.github.io/gitwrapped/)**
-- ⭐ [Open source (MIT)](https://github.com/Fnhiq23/gitwrapped)
-
-*(Free cards carry a small watermark with my URL — that's how this spreads.)*
