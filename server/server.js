@@ -460,6 +460,9 @@ function recordCommission(refCode, refereeId, orderId, amount, plan, mode) {
   if (!ref || ref.status !== 'ACTIVE') return;
   // Prevent self-referral.
   if (ref.clientId === refereeId) return;
+  // DEL-050 审计修复：同一订单只建一次佣金，防止重复 webhook 事件造成重复分润。
+  const n = normalizeTxn(orderId);
+  if (n && db.commissions.some(c => normalizeTxn(c.orderId) === n)) return;
   db.attributions.push({
     ts: new Date().toISOString(), code: refCode,
     referrerId: ref.clientId, refereeId, event: 'qualified', orderId,
@@ -491,7 +494,8 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       // FIX(DEL-017): 补齐实际发送但此前被白名单拒绝的事件（referral_success / llm_*），
       // 否则 App 桥接后的漏斗与诊断事件会被 400 丢弃。
-      const appEvents = ['landing_view', 'trial_start', 'onboard_complete', 'first_memory', 'first_chat', 'pro_view', 'pro_click', 'referral', 'referral_click', 'referral_success', 'referral_signup', 'referral_qualified', 'app_landing_view', 'llm_response', 'llm_configured', 'llm_call', 'llm_disconnected'];
+      // DEL-050: 补入第九轮新增埋点，避免 commit_export/graph_view 被 400 丢弃。
+      const appEvents = ['landing_view', 'trial_start', 'onboard_complete', 'first_memory', 'first_chat', 'pro_view', 'pro_click', 'referral', 'referral_click', 'referral_success', 'referral_signup', 'referral_qualified', 'app_landing_view', 'llm_response', 'llm_configured', 'llm_call', 'llm_disconnected', 'commitment_export', 'memory_graph_view'];
       const siteEvents = ['site_view', 'hero_cta_view', 'hero_cta_click', 'pricing_view', 'faq_expand', 'policy_link_click', 'outbound_paypal_click', 'site_to_app_click'];
       const allowed = appEvents.concat(siteEvents);
       if (!allowed.includes(b.type)) return json(res, 400, { error: 'unknown event type' });
@@ -572,7 +576,11 @@ const server = http.createServer(async (req, res) => {
       // DEL-018: 自动核销——若服务端已有该 txnId 的验签支付，立即开通，无需人工。
       // 找不到匹配时才进入 PENDING 人工队列（作为 PayPal.Me 等无 webhook 支付的兜底）。
       const verified = findVerifiedPayment(txn);
-      if (verified) {
+      // DEL-050 审计修复(P1)：自动核销必须绑定支付原来的 clientId。
+      // 否则知道任一已验签 txnId 的人都能用自己 clientId 抢先开通/覆盖他人订阅。
+      // 若 webhook 未携带 clientId（如 PayPal.Me 兜底），verified.clientId 为空则不自动批准，转人工核验。
+      const clientBound = verified && verified.clientId && String(verified.clientId) === String(clientId);
+      if (verified && clientBound) {
         const now = new Date();
         const expires = new Date(now);
         if (verified.plan === 'annual') expires.setFullYear(expires.getFullYear() + 1);
@@ -594,7 +602,12 @@ const server = http.createServer(async (req, res) => {
       }
 
       prune(); saveDB();
-      return json(res, 200, { ok: true, claimId: claim.id, status: 'PENDING', message: 'Submitted. Access activates after verification (usually within 24h).' });
+      // DEL-050: verified 存在但因 clientId 不匹配被拒时，标注需人工，便于排查且不误导用户
+      const needsReview = !!(verified && !clientBound);
+      return json(res, 200, { ok: true, claimId: claim.id, status: 'PENDING', needsReview,
+        message: needsReview
+          ? 'Payment is verified, but the client ID does not match. Queued for manual review.'
+          : 'Submitted. Access activates after verification (usually within 24h).' });
     }
 
     // Customer checks claim status by claim id (public, limited fields).
@@ -737,7 +750,8 @@ const server = http.createServer(async (req, res) => {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', 'PayPal-Request-Id': 'sub-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) },
         }, JSON.stringify(body));
-        if (r.status >= 300) return json(res, 502, { error: 'PAYPAL_CREATE_FAILED', status: r.status, detail: r.body.slice(0, 300) });
+        // DEL-050: 不外泄 PayPal 原始错误体，仅保留状态码供排查。
+        if (r.status >= 300) return json(res, 502, { error: 'PAYPAL_CREATE_FAILED', status: r.status });
         const sub = JSON.parse(r.body);
         const approve = (sub.links || []).find(l => l.rel === 'approve');
         db.events.push({ ts: new Date().toISOString(), type: 'pro_click', clientId, channel: 'subscription-create', data: { plan, subId: sub.id } });
@@ -925,8 +939,9 @@ const server = http.createServer(async (req, res) => {
 
     return json(res, 404, { error: 'not found' });
   } catch (e) {
-    console.error('[ERR]', e);
-    return json(res, 500, { error: e.message || 'internal error' });
+    // DEL-050 审计修复：内部错误只写服务端日志，不把 e.message 外泄给客户端。
+    console.error('[ERR]', e && e.stack ? e.stack : e);
+    return json(res, 500, { error: 'INTERNAL_ERROR', message: 'An internal error occurred.' });
   }
 });
 

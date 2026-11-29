@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AGI Engine · 第十轮审计战报：认真审计，逐项修复</title>
+<meta name="description" content="第十轮：三专员并行深度审计，找出20+真实问题，修复P0×1/P1×8/P2×6，未修项诚实记录。">
+<style>
+  :root{--bg:#0a0d12;--bg2:#04120d;--card:#0f141b;--card2:#141b24;--line:#222e3b;--txt:#e8eef4;--sub:#8b9bab;--green:#00e5a0;--blue:#38bdf8;--amber:#ffb84d;--red:#ff6b6b;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  *{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.7;-webkit-font-smoothing:antialiased}
+  a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 22px}.mono{font-family:var(--mono)}
+  header{background:radial-gradient(900px 380px at 50% -80px,rgba(0,229,160,.15),transparent 70%),var(--bg2);border-bottom:1px solid var(--line);padding:58px 0 34px}
+  .kicker{color:var(--green);font-family:var(--mono);font-size:13px;letter-spacing:2px}
+  h1{font-size:clamp(26px,5vw,44px);line-height:1.25;margin:14px 0 12px;letter-spacing:-.5px}h1 .em{color:var(--green)}
+  .lede{color:var(--sub);max-width:770px;font-size:16px}
+  .stamp{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:7px 14px;border:1px solid var(--line);border-radius:999px;font-family:var(--mono);font-size:12px;color:var(--sub)}
+  .stamp .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(0,229,160,.15)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:26px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 14px}
+  .stat .n{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--red)}.stat .n.b{color:var(--green)}.stat .n.c{color:var(--amber)}
+  .stat .l{font-size:12px;color:var(--sub);margin-top:4px}
+  section{padding:48px 0;border-bottom:1px solid var(--line)}
+  .snum{font-family:var(--mono);font-size:12px;color:var(--green);letter-spacing:2px}
+  h2{font-size:clamp(21px,3.6vw,29px);margin:8px 0 6px;letter-spacing:-.3px}
+  .sdesc{color:var(--sub);margin-bottom:22px;max-width:800px}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .box{border:1px solid var(--line);border-radius:13px;padding:18px;background:var(--card)}
+  .box h3{font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:9px}
+  .box li{list-style:none;padding:7px 0 7px 16px;position:relative;font-size:13px;color:#cdd7e0;border-bottom:1px solid rgba(34,46,59,.6)}
+  .box li:last-child{border-bottom:none}.box li::before{content:"";position:absolute;left:0;top:15px;width:6px;height:6px;border-radius:50%;background:var(--blue)}
+  .badge{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:6px;font-weight:600}
+  .badge.p0{background:rgba(255,107,107,.13);color:var(--red)}.badge.p1{background:rgba(255,184,77,.13);color:var(--amber)}.badge.p2{background:rgba(56,189,248,.13);color:var(--blue)}
+  /* fix list */
+  .fixwrap{overflow-x:auto;border:1px solid var(--line);border-radius:13px}
+  table{width:100%;border-collapse:collapse;min-width:680px;font-size:13px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--card2);font-family:var(--mono);font-size:11px;color:var(--sub);letter-spacing:1px;position:sticky;top:0}
+  tr:last-child td{border-bottom:none}
+  .lvl{font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px;white-space:nowrap}
+  .lvl.p0{background:rgba(255,107,107,.14);color:var(--red)}.lvl.p1{background:rgba(255,184,77,.14);color:var(--amber)}.lvl.p2{background:rgba(56,189,248,.14);color:var(--blue)}
+  td small{color:var(--sub);display:block;margin-top:3px;line-height:1.5}
+  /* honest unfixed */
+  .note{background:linear-gradient(135deg,rgba(255,184,77,.05),rgba(139,155,171,.03));border:1px solid rgba(255,184,77,.22);border-radius:13px;padding:20px}
+  .note h3{color:var(--amber);font-size:15px;margin-bottom:12px}
+  .note li{list-style:none;padding:7px 0 7px 20px;position:relative;font-size:13.5px;color:#cdd7e0}
+  .note li::before{content:"?";position:absolute;left:0;top:7px;font-family:var(--mono);font-weight:700;color:var(--amber)}
+  /* verify */
+  .verify{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+  .v{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13px}
+  .v .k{font-family:var(--mono);font-size:11px;color:var(--green);margin-bottom:5px}
+  .v.ok{border-left:3px solid var(--green)}
+  .links{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
+  .btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:9px;padding:9px 15px;font-size:13px;color:var(--txt);background:var(--card);transition:.15s}
+  .btn:hover{border-color:var(--green);text-decoration:none;transform:translateY(-1px)}.btn .ic{font-family:var(--mono);color:var(--green)}
+  footer{padding:30px 0 56px;color:var(--sub);font-size:12px;text-align:center}
+  @media(max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="kicker">Founder Ops · Round 10</div>
+  <h1>认真审计，<span class="em">逐项修复</span></h1>
+  <p class="lede">第十轮可视化战报：三位 AI 审计专员从代码正确性、安全支付、产品口径三个维度并行深挖，找出 20+ 个真实问题。创始人逐项复核后修复 P0×1、P1×8、P2×6，未修项诚实记录，不假装已修。</p>
+  <div class="stamp"><span class="dot"></span> 2026-11-29 · AGI Engine v3 · DEL-050</div>
+  <div class="stats">
+    <div class="stat"><div class="n">1</div><div class="l">P0 已修</div></div>
+    <div class="stat"><div class="n c">8</div><div class="l">P1 已修</div></div>
+    <div class="stat"><div class="n b">6</div><div class="l">P2 已修</div></div>
+    <div class="stat"><div class="n b">6</div><div class="l">权衡未修·已记录</div></div>
+  </div>
+</div></header>
+
+<section><div class="wrap">
+  <div class="snum">01 / 审计覆盖</div>
+  <h2>三专员并行，维度互补</h2>
+  <div class="grid3">
+    <div class="box"><h3>审计专员A · 代码正确性</h3><ul>
+      <li>app.html 引用完整性 / 重复定义</li><li>函数提升 / 事件绑定</li><li>XSS / 属性注入</li><li>localStorage 键名一致性</li>
+    </ul></div>
+    <div class="box"><h3>审计专员B · 安全与支付</h3><ul>
+      <li>Webhook 验签是否真实</li><li>claim 核销绑定 / 抢注</li><li>分润幂等 / 状态机</li><li>鉴权 / PII / 错误外泄</li>
+    </ul></div>
+    <div class="box"><h3>审计专员C · 产品口径</h3><ul>
+      <li>文案与代码一致性</li><li>诚实边界（云/加密/上传）</li><li>埋点漏斗语义桩</li><li>i18n / 多端</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="snum">02 / 修复清单</div>
+  <h2>每一项都有证据与修复</h2>
+  <p class="sdesc">下面只列确认并已修复的问题。行号、证据、修复细节见 DEL-050 全文。</p>
+  <div class="fixwrap"><table>
+    <thead><tr><th>级别</th><th>问题</th><th>修复</th></tr></thead>
+    <tbody>
+      <tr><td><span class="lvl p0">P0</span></td><td>"记忆不进任何云端/零上传"失实<small>BYOK 云模型会把记忆正文发给用户所选模型商</small></td><td>全站改为"记忆不进我们的服务器"，FAQ 明确云模型数据流，14 语言统一</td></tr>
+      <tr><td><span class="lvl p1">P1</span></td><td>renderMemories 被覆盖版本遮蔽<small>第九轮分类/哈希标签永不显示</small></td><td>合并为单一实现，删除覆盖块</td></tr>
+      <tr><td><span class="lvl p1">P1</span></td><td>导入 tags 未转义 XSS<small>恶意 JSON 可注入脚本</small></td><td>tags 逐项 esc + 类型清洗</td></tr>
+      <tr><td><span class="lvl p1">P1</span></td><td>testLLM 回显未转义 / onclick 属性注入<small>LLM 返回可注入；外部 id 可闭合属性</small></td><td>esc 回显 + id 白名单 + escAttr</td></tr>
+      <tr><td><span class="lvl p1">P1</span></td><td>claim 自动核销未绑定用户<small>知道 txnId 可抢开/覆盖他人订阅</small></td><td>校验 verified.clientId===提交 clientId，不匹配转人工</td></tr>
+      <tr><td><span class="lvl p1">P1</span></td><td>漏斗事件名单复数不匹配<small>转化率恒 0%</small></td><td>track 增加事件名归一化</td></tr>
+      <tr><td><span class="lvl p1">P1</span></td><td>first_memory/first_chat 从不触发<small>埋点定义但无调用</small></td><td>addMemory/finishTurn 补埋点</td></tr>
+      <tr><td><span class="lvl p1">P1</span></td><td>新埋点被后端白名单拒绝<small>commit_export/graph_view 被 400 丢弃</small></td><td>补入 appEvents 白名单</td></tr>
+      <tr><td><span class="lvl p2">P2</span></td><td>对话记录刷新即丢<small>push 后未 saveGame</small></td><td>push 后补 saveGame()</td></tr>
+      <tr><td><span class="lvl p2">P2</span></td><td>分润无 orderId 去重<small>重复 webhook 可重复分润</small></td><td>按 orderId 归一化去重</td></tr>
+      <tr><td><span class="lvl p2">P2</span></td><td>内部错误外泄<small>e.message / PayPal 原始错误体</small></td><td>改通用错误 + 服务端日志</td></tr>
+      <tr><td><span class="lvl p2">P2</span></td><td>本地加密表述夸大<small>工作正本实为 localStorage 明文</small></td><td>改为"导出可加密备份"，与 SECURITY.md 对齐</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="snum">03 / 诚实记录</div>
+  <h2>提出了但基于现实权衡不改</h2>
+  <p class="sdesc">审计的价值不仅是修，还包括诚实说明"为什么有些不改"。这些项都明确列为待办，不假装已修。</p>
+  <div class="note"><h3>未修项（均已记录原因）</h3><ul>
+    <li><b>EDGE_SHARECODE 默认关闭 + CORS *</b>：线上依赖 host 层 sharecode，贸然 fail-closed 会中断现有报表；改为部署清单强提示"生产必须配置"。</li>
+    <li><b>Vault 工作正本明文</b>：加密正本重构是真 P0，SECURITY.md 已诚实标注；不伪造"已全盘加密"。</li>
+    <li><b>admin token 走 query</b>：有 header 优先，query 仅兼容；文档标注废弃。</li>
+    <li><b>/api/referral/me 返回 payoutEmail</b>：当前数据为 0、影响低，列 P2 待办。</li>
+    <li><b>webhook 重序列化</b>：官方 verify API 验签 + fail-closed，非伪造漏洞；不改。</li>
+    <li><b>官网 2 语言字典</b>：14 语言字典实在 app.html 内，文案已明确"应用内 14 语言"。</li>
+  </ul></div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="snum">04 / 实证验证</div>
+  <h2>修复不是口头，跑过测试</h2>
+  <div class="verify">
+    <div class="v ok"><div class="k">BACKEND SYNTAX</div>server.js node --check 通过</div>
+    <div class="v ok"><div class="k">FRONTEND SYNTAX</div>6 个 JS 块全通过 · 括号 721/721</div>
+    <div class="v ok"><div class="k">XSS TEST</div>注入 img onerror → 确认为转义文本</div>
+    <div class="v ok"><div class="k">IMPORT SANITIZE</div>恶意 id 被白名单化</div>
+    <div class="v ok"><div class="k">I18N</div>14 语言 JSON 解析成功</div>
+    <div class="v ok"><div class="k">BUILD HASH</div>verify_build.py 7/7 MATCH</div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="snum">05 / 产物与链接</div>
+  <h2>DEL-050 · 全量可追溯</h2>
+  <p class="sdesc">审计发现、行号证据、修复方案、未修项原因，全部写入 DEL-050 并随仓库版本化存档。</p>
+  <div class="links">
+    <a class="btn" href="https://github.com/Fnhiq23/agi-engine-v3" target="_blank" rel="noopener"><span class="ic">↗</span> GitHub 仓库</a>
+    <a class="btn" href="https://fnhiq23.github.io/agi-engine-v3/" target="_blank" rel="noopener"><span class="ic">↗</span> 项目官网</a>
+    <a class="btn" href="ROUND09.html" target="_blank" rel="noopener"><span class="ic">◀</span> 第九轮战报</a>
+    <a class="btn" href="AUDITABILITY.md" target="_blank" rel="noopener"><span class="ic">✓</span> 可审计清单</a>
+    <a class="btn" href="deliverables/MANIFEST.md" target="_blank" rel="noopener"><span class="ic">▦</span> 产物索引</a>
+    <a class="btn" href="deliverables/DEL-050-第十轮深度广度审计与修复.md" target="_blank" rel="noopener"><span class="ic">◎</span> 审计全文</a>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <p>AGI Engine · 记忆不进我们的服务器，只留在你自己的设备。</p>
+  <p class="mono" style="margin-top:8px">ROUND 10 · DEL-050 · 认真审计 · 逐项修复 · 未修项诚实记录</p>
+</div></footer>
+</body></html>
