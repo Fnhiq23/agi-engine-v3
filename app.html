@@ -1978,8 +1978,43 @@ function esc(s) {
 }
 
 function extractTags(text) {
-  const words = text.toLowerCase().match(/\b(\w{3,})\b/g) || [];
-  return [...new Set(words)].slice(0, 5);
+  const s = String(text || '').toLowerCase();
+  const latin = s.match(/\b(\w{3,})\b/g) || [];
+  // DEL-042: 中文没有空格分词，用 2-gram 捕获关键词（如"旅行/预算/成都"），
+  // 否则中文记忆 tags 恒为空，相关性检索永远命中不了。
+  const cjk = s.match(/[\u4e00-\u9fa5]/g) || [];
+  const bigrams = [];
+  for (let i = 0; i < cjk.length - 1; i++) bigrams.push(cjk[i] + cjk[i + 1]);
+  return [...new Set(latin.concat(bigrams))].slice(0, 8);
+}
+
+// DEL-042 · 记忆连续性内核：本地零依赖相关性检索。
+// 第一性原理：不建图谱引擎（G0阶段过度工程），只做"按相关性 + 时间近因"排序，
+// 让三天前的一条相关记忆不会被最近15条无关记忆挤掉（根治"4-5轮就忘"）。
+function rankRelevantMemories(query, memories, limit) {
+  const q = String(query || '').toLowerCase();
+  const qTokens = extractTags(q);
+  const now = Date.now();
+  const DAY = 86400000;
+  if (!qTokens.length || !Array.isArray(memories) || !memories.length) {
+    return memories.slice(-(limit || 8));
+  }
+  return memories.map(m => {
+    const content = String(m.content || '').toLowerCase();
+    const tags = Array.isArray(m.tags) ? m.tags.map(t => String(t).toLowerCase()) : [];
+    let score = 0;
+    for (const t of qTokens) {
+      if (content.indexOf(t) >= 0) score += 3;      // 正文命中权重高
+      if (tags.some(tag => tag.indexOf(t) >= 0 || t.indexOf(tag) >= 0)) score += 2; // tag 命中
+    }
+    // 时间近因：7天内衰减加分（最多+1.5），旧记忆靠相关性胜出
+    const ageDays = (now - (Date.parse(m.time) || now)) / DAY;
+    const recency = ageDays < 7 ? 1.5 * (1 - ageDays / 7) : 0;
+    return { m, score: score + recency };
+  }).filter(x => x.score > 0.1)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit || 8)
+    .map(x => x.m);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -2624,13 +2659,21 @@ How you answer:
 - You have no blockchain, token, or smart-contract features. Do not claim any.
 Current date: ${new Date().toLocaleDateString()}.`;
 
-    // Inject memories into system prompt（带时间标记，按相关性取最近 15 条）
+    // DEL-042: 记忆连续性——按"与当前问题的相关性 + 时间近因"检索，而非简单最近15条。
+    // 这样三天前的一条高相关记忆不会被一堆无关新记忆挤掉（根治 conversational braindeadness）。
     try {
       const gameData = JSON.parse(localStorage.getItem('agi_game_v3') || '{}');
       if (gameData.memories && gameData.memories.length > 0) {
-        const memorySummary = gameData.memories.slice(-15)
-          .map(m => `- [${(m.time || '').slice(0, 10) || 'earlier'}] ${m.content}`).join('\n');
-        systemPrompt += `\n\nWhat you know about this user (from their own stored memories):\n${memorySummary}\nUse these to personalize your reply when relevant.`;
+        const lastUser = [...messages].reverse().find(x => x && x.role === 'user');
+        const query = (lastUser && lastUser.content) || '';
+        const relevant = (typeof rankRelevantMemories === 'function')
+          ? rankRelevantMemories(query, gameData.memories, 8)
+          : gameData.memories.slice(-8);
+        if (relevant.length) {
+          const memorySummary = relevant
+            .map(m => `- [${(m.time || '').slice(0, 10) || 'earlier'}] ${m.content}`).join('\n');
+          systemPrompt += `\n\nWhat you know about this user (from their own stored memories, selected for relevance to THIS question):\n${memorySummary}\nUse these to personalize your reply when relevant. If a memory is relevant, weave it in naturally — e.g. "你之前提过…". Do not fabricate memories that are not listed here.`;
+        }
       }
     } catch (e) {}
 
