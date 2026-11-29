@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AGI Engine · 第八轮作战可视化战报</title>
+<meta name="description" content="AGI Engine 第八轮：记忆连续性改造、DeepSeek 前提错位诊断、六信号全网核验的可视化战报。">
+<style>
+  :root{
+    --bg:#0a0d12; --bg2:#04120d; --card:#0f141b; --card2:#141b24;
+    --line:#222e3b; --txt:#e8eef4; --sub:#8b9bab;
+    --green:#00e5a0; --blue:#38bdf8; --amber:#ffb84d; --red:#ff6b6b;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.7;-webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--blue);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1000px;margin:0 auto;padding:0 22px}
+  .mono{font-family:var(--mono)}
+
+  /* HERO */
+  header{
+    background:radial-gradient(900px 380px at 50% -80px,rgba(0,229,160,.16),transparent 70%),var(--bg2);
+    border-bottom:1px solid var(--line);padding:64px 0 40px;
+  }
+  .kicker{color:var(--green);font-family:var(--mono);font-size:13px;letter-spacing:2px;text-transform:uppercase}
+  h1{font-size:clamp(26px,5vw,44px);line-height:1.25;margin:14px 0 12px;letter-spacing:-.5px}
+  h1 .em{color:var(--green)}
+  .lede{color:var(--sub);max-width:720px;font-size:16px}
+  .stamp{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:7px 14px;border:1px solid var(--line);
+    border-radius:999px;font-family:var(--mono);font-size:12px;color:var(--sub)}
+  .stamp .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(0,229,160,.15)}
+
+  /* STAT STRIP */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:30px 0 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 14px}
+  .stat .n{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--green)}
+  .stat .n.b{color:var(--blue)}
+  .stat .l{font-size:12px;color:var(--sub);margin-top:4px}
+
+  /* SECTION */
+  section{padding:52px 0;border-bottom:1px solid var(--line)}
+  .snum{font-family:var(--mono);font-size:12px;color:var(--green);letter-spacing:2px}
+  h2{font-size:clamp(21px,3.6vw,29px);margin:8px 0 6px;letter-spacing:-.3px}
+  .sdesc{color:var(--sub);margin-bottom:26px;max-width:760px}
+
+  /* COMPARE */
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .box{border:1px solid var(--line);border-radius:14px;padding:22px;background:var(--card)}
+  .box.good{border-top:3px solid var(--green)}
+  .box.bad{border-top:3px solid var(--red)}
+  .box h3{font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:9px}
+  .badge{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:6px;font-weight:600}
+  .badge.g{background:rgba(0,229,160,.12);color:var(--green)}
+  .badge.r{background:rgba(255,107,107,.12);color:var(--red)}
+  .box ul{list-style:none}
+  .box li{padding:9px 0 9px 22px;position:relative;font-size:14px;color:#cdd7e0;border-bottom:1px solid rgba(34,46,59,.6)}
+  .box li:last-child{border-bottom:none}
+  .box li::before{content:"";position:absolute;left:2px;top:16px;width:7px;height:7px;border-radius:50%}
+  .box.good li::before{background:var(--green)}
+  .box.bad li::before{background:var(--red)}
+  .box li b{color:var(--txt)}
+
+  /* MEMORY FLOW */
+  .flow{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:center}
+  .bubble{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--card2)}
+  .bubble .who{font-family:var(--mono);font-size:11px;color:var(--sub);margin-bottom:8px}
+  .bubble p{font-size:14px}
+  .bubble .hi{color:var(--green);font-weight:600}
+  .arrow{font-family:var(--mono);color:var(--green);font-size:28px;text-align:center}
+  .memlist{margin-top:16px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .memrow{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid var(--line);font-size:14px}
+  .memrow:last-child{border-bottom:none}
+  .memrow .rank{font-family:var(--mono);color:var(--sub)}
+  .memrow .txt{color:#cdd7e0}
+  .memrow .tag{font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:6px}
+  .memrow.top{background:linear-gradient(90deg,rgba(0,229,160,.12),transparent)}
+  .memrow.top .rank{color:var(--green);font-weight:700}
+  .memrow.top .txt{color:var(--txt);font-weight:600}
+  .tag.hit{background:rgba(0,229,160,.14);color:var(--green)}
+  .tag.miss{background:rgba(139,155,171,.12);color:var(--sub)}
+  .callout{margin-top:14px;background:rgba(56,189,248,.07);border-left:3px solid var(--blue);padding:12px 16px;border-radius:0 8px 8px 0;font-size:13px;color:#bcd0de}
+
+  /* SIGNAL TABLE */
+  .sigwrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+  table{width:100%;border-collapse:collapse;min-width:720px;font-size:13.5px}
+  th,td{text-align:left;padding:13px 15px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--card2);font-family:var(--mono);font-size:11px;color:var(--sub);letter-spacing:1px;text-transform:uppercase;position:sticky;top:0}
+  tr:last-child td{border-bottom:none}
+  td.n{font-family:var(--mono);color:var(--sub)}
+  .pill{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:6px;white-space:nowrap;font-weight:600;display:inline-block}
+  .pill.t{background:rgba(0,229,160,.13);color:var(--green)}
+  .pill.q{background:rgba(255,184,77,.13);color:var(--amber)}
+  .pill.f{background:rgba(255,107,107,.13);color:var(--red)}
+  .pill.w{background:rgba(139,155,171,.13);color:var(--sub)}
+  td small{color:var(--sub);display:block;margin-top:3px;line-height:1.5}
+
+  /* DELIVERABLE MAP */
+  .map{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+  .dcard{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--card);position:relative;overflow:hidden}
+  .dcard::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue)}
+  .dcard .code{font-family:var(--mono);font-size:12px;color:var(--green)}
+  .dcard h4{font-size:15px;margin:6px 0}
+  .dcard .own{font-size:12px;color:var(--sub)}
+  .dcard .st{display:inline-block;margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--green)}
+
+  /* HONESTY */
+  .honest{background:linear-gradient(135deg,rgba(255,107,107,.06),rgba(255,184,77,.04));border:1px solid rgba(255,107,107,.25);border-radius:14px;padding:24px}
+  .honest h3{color:var(--amber);font-size:16px;margin-bottom:14px}
+  .honest ul{list-style:none}
+  .honest li{padding:8px 0 8px 24px;position:relative;font-size:14px;color:#cdd7e0}
+  .honest li::before{content:"!";position:absolute;left:0;top:8px;font-family:var(--mono);font-weight:700;color:var(--amber)}
+
+  /* LINKS */
+  .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+  .btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:10px 16px;font-size:13px;color:var(--txt);background:var(--card);transition:.15s}
+  .btn:hover{border-color:var(--green);text-decoration:none;transform:translateY(-1px)}
+  .btn .ic{font-family:var(--mono);color:var(--green)}
+
+  footer{padding:34px 0 60px;color:var(--sub);font-size:12px;text-align:center}
+  footer .mono{color:#5c6b7a}
+
+  @media(max-width:720px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .compare{grid-template-columns:1fr}
+    .flow{grid-template-columns:1fr}
+    .arrow{transform:rotate(90deg)}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="kicker">Founder Ops · Round 08</div>
+    <h1>从"会忘事的助手"到<span class="em">记得住你的伙伴</span></h1>
+    <p class="lede">第八轮作战可视化战报：消化 DeepSeek 图谱对话、点破前提错位、落地记忆相关性检索，并对全网赛道信号做逐条核验。所有结论基于真实代码与可交叉验证来源，不编造、不承诺收益。</p>
+    <div class="stamp"><span class="dot"></span> 生成于 2026-11-29 · AGI Engine v3 · 产物 DEL-039 ~ DEL-043</div>
+    <div class="stats">
+      <div class="stat"><div class="n">39</div><div class="l">编码存档产物</div></div>
+      <div class="stat"><div class="n b">7/7</div><div class="l">构建哈希 MATCH</div></div>
+      <div class="stat"><div class="n">8 条</div><div class="l">相关性记忆注入</div></div>
+      <div class="stat"><div class="n b">6 组</div><div class="l">赛道信号核验</div></div>
+    </div>
+  </div>
+</header>
+
+<!-- 1 -->
+<section>
+  <div class="wrap">
+    <div class="snum">01 / 前提错位诊断</div>
+    <h2>DeepSeek 建议：对的内核，错的地基</h2>
+    <p class="sdesc">DeepSeek 把"持久记忆是 AGI 瓶颈"说对了，但它假设我们已有链上锚定、TEE、可验不可看图谱架构——这些都不存在，且与官网公开承诺"不含区块链"直接冲突。创始人逐项拆解，只迁移内核，不搬地基。</p>
+    <div class="compare">
+      <div class="box good">
+        <h3><span class="badge g">采纳</span> 对的地方</h3>
+        <ul>
+          <li><b>持久记忆是真瓶颈</b>：AI 会忘事是用户可感知的真实痛点，值得优先投入。</li>
+          <li><b>记忆应按相关性而非时间顺序检索</b>：与当前问题最相关的记忆，才该进入上下文。</li>
+          <li><b>证据可追溯</b>：一条记忆最好能说清"从哪来"，这是可审计性的延伸。</li>
+        </ul>
+      </div>
+      <div class="box bad">
+        <h3><span class="badge r">拒绝</span> 错的地方</h3>
+        <ul>
+          <li><b>链上锚定 / IPFS / 智能合约</b>：项目从不包含区块链，搬来即品牌自毁。</li>
+          <li><b>TEE / 可验不可看图谱架构</b>：我们不存在这些基础设施，属凭空假设。</li>
+          <li><b>"人类永生 AGI 底座"叙事</b>：无法验证、无法交付，不能写进对用户承诺。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section>
+  <div class="wrap">
+    <div class="snum">02 / 记忆连续性改造</div>
+    <h2>根治"聊四五轮就忘"</h2>
+    <p class="sdesc">原来把最近 15 条记忆一股脑塞进提示词，有用的信息被闲聊淹没。现在用中文 2-gram 分词 + 相关性打分 + 时间近因，只把与当前问题最相关的 8 条注入系统提示词。</p>
+    <div class="flow">
+      <div class="bubble">
+        <div class="who">USER · 3 天前</div>
+        <p>"成都旅行的预算大概是<span class="hi">三千块</span>，想住得舒服点。"</p>
+      </div>
+      <div class="arrow">→</div>
+      <div class="bubble">
+        <div class="who">USER · 今天</div>
+        <p>"我之前说的<span class="hi">成都旅行预算</span>是多少？"</p>
+      </div>
+    </div>
+    <div class="memlist">
+      <div class="memrow top"><div class="rank">#1</div><div class="txt">成都旅行的预算大概是三千块，想住得舒服点</div><div class="tag hit">hit · 相关</div></div>
+      <div class="memrow"><div class="rank">#2</div><div class="txt">喜欢靠窗的酒店，最好带早餐</div><div class="tag hit">hit · 相关</div></div>
+      <div class="memrow"><div class="rank">—</div><div class="txt">今天天气不错</div><div class="tag miss">miss · 时间新但无关</div></div>
+      <div class="memrow"><div class="rank">—</div><div class="txt">刚吃完午饭，有点困</div><div class="tag miss">miss · 时间新但无关</div></div>
+    </div>
+    <div class="callout">测试结果：即使中间插入了"今天天气不错""刚吃午饭"等更新的记忆，三天前那条"成都预算三千块"依然排第一。记忆连续性不再被时间顺序绑架。</div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section>
+  <div class="wrap">
+    <div class="snum">03 / 全网信号核验</div>
+    <h2>六组赛道信号，逐条查到底</h2>
+    <p class="sdesc">DeepSeek 引用的融资与论文，专员M 逐条交叉验证。结论严格区分"事实""存疑""纠错"：融资是真的，但引用域名写错；论文存在，但漂亮数字疑似张冠李戴。</p>
+    <div class="sigwrap">
+      <table>
+        <thead><tr><th>#</th><th>信号</th><th>结论</th><th>关键校准</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="n">1</td>
+            <td>Graphon Labs $35M A 轮<small>"Persistent Intelligence" 赛道</small></td>
+            <td><span class="pill t">真</span></td>
+            <td>融资 100% 属实（RRE 领投），但 DeepSeek 给的 URL 域名 <span class="mono">businesswirenews.com</span> 写错，正确为 <span class="mono">businesswire.com</span>。<small>客户案例仍是"exploring / evaluation"，资本下注 ≠ 市场验证完成。</small></td>
+          </tr>
+          <tr>
+            <td class="n">2</td>
+            <td>MemWeave 论文<small>向量+图谱双通道，延迟降 95.7%、成本降 90%</small></td>
+            <td><span class="pill q">存疑</span></td>
+            <td>论文真实（IEEE CAIBDA 2026），但两个漂亮数字只见于中文二手博客，IEEE 摘要未见，疑似从另一篇 GLM 论文 <span class="mono">arXiv:2511.01633</span> 张冠李戴。<small>另有 MemWeaver 名称混淆风险，指标完全不同。</small></td>
+          </tr>
+          <tr>
+            <td class="n">3</td>
+            <td>Beyond Context Window<small>动态知识图谱，终身学习 LLM</small></td>
+            <td><span class="pill t">真</span></td>
+            <td>IEEE CONECCT 2026，DOI 可查。180 天知识保留 +33.7pp 等数字为作者自报，单一教育场景，非第三方复现。</td>
+          </tr>
+          <tr>
+            <td class="n">4</td>
+            <td>Digital Immortality 综述</td>
+            <td><span class="pill w">真·弱相关</span></td>
+            <td>IEEE ICAI 2025 真实存在，但主题是"身后数字人"的技术/伦理/法律综述，不是记忆图谱商业化证据。</td>
+          </tr>
+          <tr>
+            <td class="n">5</td>
+            <td>PersonalHealthChain 语义披露</td>
+            <td><span class="pill f">纠错</span></td>
+            <td>论文真实，但出处是 Elsevier《Knowledge-Based Systems》卷 349（2026），<b>不是 VLDB</b>。DeepSeek 会议标注错误。</td>
+          </tr>
+          <tr>
+            <td class="n">6</td>
+            <td>Mnemo / local-knowledge-graph<small>本地图谱工具</small></td>
+            <td><span class="pill w">真·量级小</span></td>
+            <td>项目确实存在，但均为早期个人项目（star 个位数、单维护者、无大规模生产验证），不构成市场需求规模证据。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">对产品的意义：只采纳"持久记忆是真需求""向量+图谱是收敛方向""证据可追溯是硬指标"三点。对外沟通<b>不引用 Graphon 的 $35M 给自己背书</b>，赛道热度 ≠ 我们的收入，论文数字 ≠ 产品性能。</div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section>
+  <div class="wrap">
+    <div class="snum">04 / 产物地图</div>
+    <h2>DEL-039 ~ DEL-043</h2>
+    <p class="sdesc">本轮 5 份编码产物，覆盖架构评估、用户体验、全网核验、代码实现与创始人总纲，全部随仓库版本化存档。</p>
+    <div class="map">
+      <div class="dcard"><div class="code">DEL-039</div><h4>DeepSeek 图谱对话评估</h4><div class="own">专员K · 架构评估官</div><div class="st">✓ 点破前提错位</div></div>
+      <div class="dcard"><div class="code">DEL-040</div><h4>记忆连续性的用户体验</h4><div class="own">专员L · 用户视角官</div><div class="st">✓ 定义"记得住"标准</div></div>
+      <div class="dcard"><div class="code">DEL-041</div><h4>图谱赛道信号核验</h4><div class="own">专员M · 全网验证官</div><div class="st">✓ 六信号逐条核验</div></div>
+      <div class="dcard"><div class="code">DEL-042</div><h4>记忆连续性内核</h4><div class="own">创始人 · 主刀代码</div><div class="st">✓ 相关性检索落地</div></div>
+      <div class="dcard"><div class="code">DEL-043</div><h4>第八轮创始人总纲</h4><div class="own">创始人</div><div class="st">✓ 裂缝与珍珠</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section>
+  <div class="wrap">
+    <div class="snum">05 / 诚实边界</div>
+    <h2>哪些是真的，哪些还没做到</h2>
+    <div class="honest">
+      <h3>创始人必须对你说清楚的边界</h3>
+      <ul>
+        <li>真实流量与收款当前仍为 0~极低。所有指标口径按真实数据计算，不制造数字、不承诺"日入万美元"。</li>
+        <li>PayPal 生产 Secret 曾通过聊天传递，应视为已暴露，必须由本人在 PayPal 后台轮换；AI 不代操作账户。</li>
+        <li>SecureVault 目前加密的是可导出副本，工作正本仍以明文存本地 localStorage；真正加密正本重构列为后续 P0。</li>
+        <li>Graphon 的 $35M、论文里的 95.7% 都不是我们的成绩，只作赛道参考，不写进对用户承诺。</li>
+        <li>首笔真实收入依赖本人用真实账号发布免费流量内容；AI 不群发、不冒充、不刷量、不刷票。</li>
+      </ul>
+    </div>
+    <div class="links">
+      <a class="btn" href="https://github.com/Fnhiq23/agi-engine-v3" target="_blank" rel="noopener"><span class="ic">↗</span> GitHub 仓库</a>
+      <a class="btn" href="https://fnhiq23.github.io/agi-engine-v3/" target="_blank" rel="noopener"><span class="ic">↗</span> 项目官网</a>
+      <a class="btn" href="AUDITABILITY.md" target="_blank" rel="noopener"><span class="ic">✓</span> 可审计性清单</a>
+      <a class="btn" href="deliverables/MANIFEST.md" target="_blank" rel="noopener"><span class="ic">▦</span> 产物索引</a>
+      <a class="btn" href="deliverables/DEL-041-图谱赛道信号核验.md" target="_blank" rel="noopener"><span class="ic">◎</span> 核验全文</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>AGI Engine · 记忆只留在你的设备，不进任何云端。</p>
+    <p class="mono" style="margin-top:8px">ROUND 08 · DEL-039~043 · 证据驱动 · 不承诺收益</p>
+  </div>
+</footer>
+
+</body>
+</html>
