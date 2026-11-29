@@ -32,11 +32,17 @@ from email.mime.text import MIMEText
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 MAIL_ENV = os.path.join(BASE, ".mail.env")
+# DEL-022: 默认 URL 保留现有 edge 层 sharecode（当前线上靠它放行，移除会导致战报失败）。
+# 凭据可通过环境变量完整覆盖，无需改代码；如启用应用层 EDGE_SHARECODE 锁，用 header 传递。
 REPORT_URL = os.environ.get(
     "AGI_REPORT_URL",
     "https://acb7adbd80f066c9d.app.workbuddy.host/api/report?sharecode=S4XAXZRX4F",
 )
-DASHBOARD = "https://acb7adbd80f066c9d.app.workbuddy.host/dashboard?sharecode=S4XAXZRX4F"
+EDGE_SHARECODE = os.environ.get("EDGE_SHARECODE", "")
+DASHBOARD = os.environ.get(
+    "AGI_DASHBOARD_URL",
+    "https://acb7adbd80f066c9d.app.workbuddy.host/dashboard?sharecode=S4XAXZRX4F",
+)
 CST = timezone(timedelta(hours=8))
 
 
@@ -56,7 +62,11 @@ def load_config():
 
 
 def fetch_report():
-    req = urllib.request.Request(REPORT_URL, headers={"User-Agent": "agi-daily-report/1.0"})
+    headers = {"User-Agent": "agi-daily-report/1.0"}
+    # DEL-022: 若服务端启用了应用层 sharecode 锁，用 header 传递（不进 URL/日志）
+    if EDGE_SHARECODE:
+        headers["x-sharecode"] = EDGE_SHARECODE
+    req = urllib.request.Request(REPORT_URL, headers=headers)
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -74,9 +84,13 @@ def build_html(d):
     channels = d.get("channels", {})
     weekly = d.get("weekly", [])
     integ = d.get("dataIntegrity", {})
+    site = d.get("site", {})
+    nstar = d.get("northStar", {})
+    referral = d.get("referral", {})
     now = datetime.now(CST).strftime("%Y-%m-%d %H:%M")
 
     ch = " · ".join(f"{esc(k)} {v}" for k, v in channels.items()) or "无"
+    sch = " · ".join(f"{esc(k)} {v}" for k, v in (site.get("byChannel") or {}).items()) or "无"
 
     rows = ""
     for w in weekly[-7:]:
@@ -85,7 +99,7 @@ def build_html(d):
             f"<td style='padding:6px 10px;border-bottom:1px solid #eee;text-align:center'>{w.get('proClicks',0)}</td>"
             f"<td style='padding:6px 10px;border-bottom:1px solid #eee;text-align:center'>{w.get('signups',0)}</td>"
             f"<td style='padding:6px 10px;border-bottom:1px solid #eee;text-align:center'>{w.get('activations',0)}</td>"
-            f"<td style='padding:6px 10px;border-bottom:1px solid #eee;text-align:center'>¥{w.get('revenue',0)}</td></tr>"
+            f"<td style='padding:6px 10px;border-bottom:1px solid #eee;text-align:center'>${w.get('revenue',0)}</td></tr>"
         )
 
     return f"""<div style="font-family:-apple-system,Segoe UI,Microsoft YaHei,sans-serif;max-width:640px;margin:auto;color:#222">
@@ -99,10 +113,10 @@ def build_html(d):
   <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
     <tr>
       <td style="width:25%;background:#fafafa;padding:14px 8px;text-align:center;border-radius:8px">
-        <div style="font-size:22px;font-weight:700;color:#c0392b">¥{rev.get('today',0)}</div>
+        <div style="font-size:22px;font-weight:700;color:#c0392b">${rev.get('today',0)}</div>
         <div style="font-size:11px;color:#888;margin-top:4px">今日收入</div></td>
       <td style="width:25%;background:#fafafa;padding:14px 8px;text-align:center;border-radius:8px">
-        <div style="font-size:22px;font-weight:700">¥{rev.get('total',0)}</div>
+        <div style="font-size:22px;font-weight:700">${rev.get('total',0)}</div>
         <div style="font-size:11px;color:#888;margin-top:4px">累计收入</div></td>
       <td style="width:25%;background:#fafafa;padding:14px 8px;text-align:center;border-radius:8px">
         <div style="font-size:22px;font-weight:700">{subs.get('active',0)}</div>
@@ -120,7 +134,23 @@ def build_html(d):
     · 付费墙浏览→付款：{esc(conv.get('proViewToPayment','0%'))}
   </div>
 
-  <div style="font-size:14px;font-weight:700;margin:18px 0 8px">获客渠道</div>
+  <div style="font-size:14px;font-weight:700;margin:18px 0 8px">★ 北极星 WAPS · {esc(nstar.get('metric','Weekly Active Paying Subscribers'))}</div>
+  <div style="font-size:13px;color:#555;line-height:1.9">
+    · 近 7 日付费订阅：<b style="color:#c0392b">{nstar.get('value',0)}</b> · 当前有效订阅：{nstar.get('activeNow', d.get('subscriptions',{}).get('active',0))}<br>
+    · 口径：{esc(nstar.get('note','verified payment in last 7 days'))}
+  </div>
+
+  <div style="font-size:14px;font-weight:700;margin:18px 0 8px">官网漏斗（surface=site，服务端埋点）</div>
+  <div style="font-size:13px;color:#555;line-height:1.9">
+    · 浏览 {site.get('views',0)}（独立访客 {site.get('uniqueVisitors',0)}）→ Hero 曝光 {site.get('heroCtaViews',0)} / 点击 {site.get('heroCtaClicks',0)}<br>
+    · 定价区浏览 {site.get('pricingViews',0)} · 官网→应用 {site.get('toAppClicks',0)} · PayPal 外链点击 {site.get('paypalClicks',0)}<br>
+    · 官网渠道：{sch}
+  </div>
+
+  <div style="font-size:14px;font-weight:700;margin:18px 0 8px">推荐分润</div>
+  <div style="font-size:13px;color:#555">推荐码 {referral.get('codes',0)} · 点击 {referral.get('clicks',0)} · 合格 {referral.get('qualified',0)} · 待结算 {referral.get('pending',0)}</div>
+
+  <div style="font-size:14px;font-weight:700;margin:18px 0 8px">获客渠道（App）</div>
   <div style="font-size:13px;color:#555">{ch}</div>
 
   <div style="font-size:14px;font-weight:700;margin:18px 0 8px">近 7 日趋势</div>
@@ -146,7 +176,7 @@ def build_subject(d):
     rev = d.get("revenue", {})
     subs = d.get("subscriptions", {})
     day = d.get("today", {}).get("date", datetime.now(CST).strftime("%Y-%m-%d"))
-    return f"AGI Engine 战报 · {day} · 收入 ¥{rev.get('today',0)} / 活跃订阅 {subs.get('active',0)}"
+    return f"AGI Engine 战报 · {day} · 收入 ${rev.get('today',0)} / 活跃订阅 {subs.get('active',0)}"
 
 
 def send_mail(cfg, subject, html):
