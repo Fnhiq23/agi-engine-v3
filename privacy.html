@@ -64,12 +64,12 @@ footer.doc-footer{margin-top:56px;border-top:1px solid var(--line);padding-top:2
   <thead><tr><th>数据类型</th><th>存储位置</th><th>谁可访问</th></tr></thead>
   <tbody>
     <tr><td>记忆、笔记、对话内容</td><td>你自己浏览器的 localStorage</td><td>仅你本人（及能使用该设备/浏览器的人）</td></tr>
-    <tr><td>加密后的记忆</td><td>你自己浏览器的 localStorage</td><td>仅持有你口令的人</td></tr>
+    <tr><td>导出的加密备份副本</td><td>仅在你主动导出后保存到你选择的本地位置</td><td>仅持有你口令的人</td></tr>
     <tr><td>匿名埋点事件</td><td>我们的服务端数据库</td><td>产品运营方（用于汇总统计）</td></tr>
     <tr><td>付款认领状态</td><td>我们的服务端数据库</td><td>产品运营方（用于核对付款与开通权限）</td></tr>
   </tbody>
 </table>
-<p><strong>本地加密说明：</strong>你可以选择在设置中启用 Privacy Vault，使用 Web Crypto API 对本机记忆进行加密。加密采用 <strong>AES-256-GCM</strong> 对称加密，密钥由 <strong>PBKDF2（210,000 次迭代 + 随机盐）</strong> 从你的口令派生。你的口令<strong>永不存储、永不上传</strong>。若口令丢失，加密数据将无法恢复——这是加密机制的正常特性，我们无法为你重置或找回。</p>
+<p><strong>关于加密的诚实说明：</strong>应用内的工作正本目前以<strong>明文</strong>保存在你浏览器的 localStorage 中（仅你及能使用该设备的人可访问）。加密功能作用于你<strong>主动导出的备份副本</strong>：使用 Web Crypto API 的 <strong>AES-256-GCM</strong>，密钥由 <strong>PBKDF2（210,000 次迭代 + 随机盐）</strong> 从你的口令派生，口令<strong>永不存储、永不上传</strong>。静态加密工作正本尚未实现，我们不会声称已实现。若口令丢失，加密备份将无法恢复——我们无法为你重置或找回。</p>
 <p><strong>浏览器本地存储的固有风险：</strong>清理浏览器数据、更换设备、使用隐私/无痕模式、或因浏览器策略导致站点数据被清除，都可能使本地记忆丢失。请注意使用产品内置的导出/备份功能自行备份。</p>
 
 <h2 id="cookies">4. Cookie 与本地存储说明</h2>

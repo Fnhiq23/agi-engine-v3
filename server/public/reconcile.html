@@ -20,7 +20,8 @@
   .stat b { display:block; font-size:26px; }
   .stat span { color:var(--mut); font-size:12px; }
   input, select { padding:10px 12px; background:#0e131c; border:1px solid var(--line); border-radius:8px; color:var(--txt); font-size:14px; }
-  .table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--line); border-radius:12px; } /* FIX(DEL-056): 窄屏横滚，避免9列表格被裁切 */
+  .table { width:100%; min-width:820px; border-collapse:collapse; background:var(--card); }
   th, td { text-align:left; padding:12px 14px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:middle; }
   th { background:#111622; color:var(--mut); font-weight:600; }
   tr:last-child td { border-bottom:0; }
@@ -59,10 +60,12 @@
     <div><b id="s-today">$0</b><span>今日收入</span></div>
   </div>
 
+  <div class="table-wrap">
   <table class="table">
     <thead><tr><th>认领编号</th><th>套餐</th><th>邮箱</th><th>交易号</th><th>用户ID</th><th>渠道</th><th>提交时间</th><th>状态</th><th>操作</th></tr></thead>
     <tbody id="rows"></tbody>
   </table>
+  </div>
   <div class="hint" id="refreshed"></div>
 </div>
 
@@ -77,8 +80,16 @@
 <script>
 let TOKEN = sessionStorage.getItem('agi_admin_token') || '';
 // Allow ?token=... in URL (convenient bookmark). Prefer explicit session token.
+// FIX(DEL-056): URL token 兼容但会进浏览器历史/Referer，登录后立即从地址栏移除并提示改用手动输入。
 const urlToken = new URLSearchParams(location.search).get('token');
-if (!TOKEN && urlToken) { TOKEN = urlToken; sessionStorage.setItem('agi_admin_token', TOKEN); }
+if (!TOKEN && urlToken) {
+  TOKEN = urlToken; sessionStorage.setItem('agi_admin_token', TOKEN);
+  try {
+    const u = new URL(location.href); u.searchParams.delete('token');
+    history.replaceState(null, '', u.toString());
+    console.warn('[security] URL token 已收入会话存储并从地址栏移除；请勿分享含 token 的链接。');
+  } catch(e){}
+}
 const $ = id => document.getElementById(id);
 
 if (TOKEN) showApp();
@@ -96,9 +107,11 @@ function showApp(){ $('login').style.display='none'; $('app').style.display='blo
 function esc(s){ return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 function load(){
+  // FIX(DEL-056): 与 dashboard 一致透传 sharecode，避免生产启用 EDGE_SHARECODE 时 /api/report 403。
+  const _sc = new URLSearchParams(location.search).get('sharecode') || sessionStorage.getItem('agi_sharecode') || '';
   Promise.all([
     fetch('/api/admin/claims',{headers:{'x-admin-token':TOKEN}}).then(r=>r.json()),
-    fetch('/api/report').then(r=>r.json())
+    fetch('/api/report' + (_sc ? ('?sharecode=' + encodeURIComponent(_sc)) : '')).then(r=>r.json())
   ]).then(([claims,rep])=>{
     if(claims.error){ $('login-msg').textContent=claims.error; return; }
     const rows = claims.claims || [];

@@ -35,8 +35,8 @@ footer.doc-footer{margin-top:56px;border-top:1px solid var(--line);padding-top:2
 
 <h2 id="q1">Q1：我的数据安全吗？ / Is my data safe?</h2>
 <p class="q-en">EN: Is my data safe?</p>
-<p>你的记忆与笔记保存在你自己的浏览器 localStorage 中，不会上传到我们的服务器。你可以在设置中启用 Privacy Vault，用 AES-256-GCM（PBKDF2 210,000 次迭代）加密本地记忆，口令只有你自己知道、我们也不保存。请注意：口令丢失无法恢复，清理浏览器数据或更换设备可能导致本地数据丢失，请务必自行备份。详见<a href="privacy.html#storage">隐私政策第 3 节</a>。</p>
-<p class="a-en">EN: Your notes live in your own browser's localStorage and are never uploaded to our servers. You can enable Privacy Vault to encrypt local memories with AES-256-GCM (PBKDF2, 210k iterations). Only you know the passphrase — we never store it. Note: a lost passphrase can't be recovered, and clearing browser data or switching devices may erase local notes, so please back up.</p>
+<p>你的记忆与笔记以明文保存在你自己的浏览器 localStorage 中，不会上传到我们的服务器。当你主动导出备份时，可选择用 AES-256-GCM（PBKDF2 210,000 次迭代）加密导出文件，口令只有你自己知道、我们也不保存。工作正本的静态加密目前尚未实现，我们不会声称已实现。请注意：口令丢失无法恢复加密备份，清理浏览器数据或更换设备可能导致本地数据丢失，请务必自行备份。详见<a href="privacy.html#storage">隐私政策第 3 节</a>。</p>
+<p class="a-en">EN: Your notes are stored in plaintext in your own browser's localStorage and are never uploaded to our servers. When you export a backup, you can optionally encrypt it with AES-256-GCM (PBKDF2, 210k iterations). Only you know the passphrase — we never store it. At-rest encryption of the working copy is not yet implemented, and we don't claim otherwise. Note: a lost passphrase can't recover an encrypted backup, and clearing browser data or switching devices may erase local notes, so please back up.</p>
 
 <h2 id="q2">Q2：你们能看到我的聊天记录和记忆吗？ / Can you see my chats or notes?</h2>
 <p class="q-en">EN: Can you see my chats or notes?</p>

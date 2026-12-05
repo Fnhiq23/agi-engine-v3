@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AGI Engine · 第十二轮战报：逐界面、逐接口审计</title>
+<meta name="description" content="第十二轮：13个界面+16个接口+前后端契约逐个审计，实测修复13项真bug，全部回归验证通过。">
+<style>
+  :root{--bg:#0a0d12;--bg2:#04120d;--card:#0f141b;--card2:#141b24;--line:#222e3b;--txt:#e8eef4;--sub:#8b9bab;--green:#00e5a0;--blue:#38bdf8;--amber:#ffb84d;--red:#ff6b6b;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  *{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.7;-webkit-font-smoothing:antialiased}
+  a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 22px}.mono{font-family:var(--mono)}
+  header{background:radial-gradient(900px 380px at 50% -80px,rgba(0,229,160,.15),transparent 70%),var(--bg2);border-bottom:1px solid var(--line);padding:58px 0 34px}
+  .hd-logo{display:inline-flex;align-items:center;gap:10px;margin-bottom:18px;font-weight:800;font-size:16px}.hd-logo img{width:30px;height:30px}.hd-logo b{color:var(--green)}
+  .kicker{color:var(--green);font-family:var(--mono);font-size:13px;letter-spacing:2px}
+  h1{font-size:clamp(26px,5vw,44px);line-height:1.25;margin:14px 0 12px;letter-spacing:-.5px}h1 .em{color:var(--green)}
+  .lede{color:var(--sub);max-width:790px;font-size:16px}
+  .stamp{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:7px 14px;border:1px solid var(--line);border-radius:999px;font-family:var(--mono);font-size:12px;color:var(--sub)}
+  .stamp .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(0,229,160,.15)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:26px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 14px}
+  .stat .n{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--green)}.stat .n.b{color:var(--blue)}.stat .n.c{color:var(--amber)}
+  .stat .l{font-size:12px;color:var(--sub);margin-top:4px}
+  section{padding:48px 0;border-bottom:1px solid var(--line)}
+  .snum{font-family:var(--mono);font-size:12px;color:var(--green);letter-spacing:2px}
+  h2{font-size:clamp(21px,3.6vw,29px);margin:8px 0 6px;letter-spacing:-.3px}
+  .sdesc{color:var(--sub);margin-bottom:22px;max-width:800px}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+  .box{border:1px solid var(--line);border-radius:13px;padding:18px;background:var(--card)}
+  .box h3{font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:9px}
+  .box p,.box li{font-size:13px;color:#cdd7e0;line-height:1.75}
+  .box li{list-style:none;padding:8px 0 8px 16px;position:relative;border-bottom:1px solid rgba(34,46,59,.6)}
+  .box li:last-child{border-bottom:none}.box li::before{content:"";position:absolute;left:0;top:16px;width:6px;height:6px;border-radius:50%;background:var(--green)}
+  .badge{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:6px;font-weight:600}
+  .badge.ok{background:rgba(0,229,160,.13);color:var(--green)}.badge.keep{background:rgba(255,184,77,.13);color:var(--amber)}
+  .fixwrap{overflow-x:auto;border:1px solid var(--line);border-radius:13px}
+  table{width:100%;border-collapse:collapse;min-width:760px;font-size:13px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--card2);font-family:var(--mono);font-size:11px;color:var(--sub);letter-spacing:1px}
+  tr:last-child td{border-bottom:none}
+  .lv{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:5px;font-weight:700}
+  .lv.p1{background:rgba(255,107,107,.14);color:var(--red)}.lv.p2{background:rgba(56,189,248,.14);color:var(--blue)}
+  .evidence{background:var(--bg2);border:1px solid var(--line);border-radius:13px;padding:20px;margin-top:14px}
+  .evidence pre{font-family:var(--mono);font-size:12px;color:var(--green);line-height:1.9;white-space:pre-wrap;word-break:break-all}
+  .evidence pre .dim{color:var(--sub)}
+  .links{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+  .links a{display:inline-block;padding:10px 18px;border:1px solid var(--line);border-radius:10px;font-size:13px;background:var(--card)}
+  .links a.p{background:var(--grad);border:none;color:#04120d;font-weight:700}
+  footer{padding:34px 0 50px;color:var(--sub);font-size:12px;text-align:center}
+  @media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="hd-logo"><img src="assets/logo.svg" alt="AGI Engine">AGI <b>Engine</b></div>
+    <div class="kicker">ROUND 12 · 2026-12-05</div>
+    <h1>逐界面、逐接口，<span class="em">把真 bug 挖出来</span></h1>
+    <p class="lede">这一轮不看概念、不复述成绩。把 13 个界面、16 个接口、前后端契约一个个过：静态逐读、动态实测、真实 HTTP 响应、真实浏览器行为。发现问题，修掉，回归验证。</p>
+    <div class="stamp"><span class="dot"></span>13 界面 · 16 接口 · 3 专员分审 · 13 项修复 · 7/7 哈希 MATCH</div>
+    <div class="stats">
+      <div class="stat"><div class="n">13</div><div class="l">审计界面数</div></div>
+      <div class="stat"><div class="n b">16</div><div class="l">审计接口数</div></div>
+      <div class="stat"><div class="n c">13</div><div class="l">实测确认并修复</div></div>
+      <div class="stat"><div class="n b">51</div><div class="l">编码存档产物</div></div>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="snum">01 / 审计方法</div>
+    <h2>三专员分区，实测优先</h2>
+    <p class="sdesc">专员D 逐 HTML 查链接/表单/文案/多端；专员E 逐端点查 method/鉴权/幂等/PII/错误处理；专员F 查前端 fetch/track 与后端路由/白名单/响应字段的契约一致性。创始人主刀动态实测。</p>
+    <div class="grid3">
+      <div class="box"><h3>专员D · 界面官</h3><p>13 个 HTML 页面逐个 Read，核验链接目标、资源路径、表单函数、定价/加密口径一致性、移动端适配。</p></div>
+      <div class="box"><h3>专员E · 接口官</h3><p>16 个端点逐个 Read，核验 method 校验、鉴权、幂等、PII 泄露、错误语义、金额来源、路径穿越。</p></div>
+      <div class="box"><h3>专员F · 契约官</h3><p>脚本比对 21 个前端事件 vs 白名单、13 处 fetch vs 路由、请求/响应字段逐项对应。</p></div>
+    </div>
+    <div class="evidence">
+      <div style="font-size:12px;color:var(--sub);margin-bottom:8px;">真实 HTTP 实测（起本地服务 + curl）</div>
+      <pre><span class="dim"># 修复前</span>{bad json → POST /api/event  →  500 INTERNAL_ERROR
+{bad json → POST /api/claim   →  500 INTERNAL_ERROR
+/api/referral/me?clientId=test → payoutEmail: "..."  <span class="dim">← PII 暴露</span>
+
+<span class="dim"># 修复后</span>{bad json → POST /api/event  →  400 BAD_REQUEST "invalid JSON"
+{bad json → POST /api/claim   →  400 BAD_REQUEST "invalid JSON"
+/api/referral/me?clientId=test → payoutEmailSet: false  <span class="dim">← 仅布尔标记</span>
+/api/subscribe/%ZZ → 200 空订阅  <span class="dim">← 不再 500</span></pre>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">02 / 修复清单</div>
+    <h2>13 项真 bug，逐条落地</h2>
+    <p class="sdesc">每条都有代码证据与回归验证，不写"建议优化"这种空话。</p>
+    <div class="fixwrap">
+      <table>
+        <thead><tr><th>#</th><th>级别</th><th>问题</th><th>修复</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><span class="lv p1">P1</span></td><td>public 缺文档 → 可审计清单链接 404</td><td>同步 11 份 md + 50 份产物文档</td></tr>
+          <tr><td>2</td><td><span class="lv p1">P1</span></td><td>claim 推荐码死代码 → 分润归因丢失</td><td>加隐藏字段 + body 传 refCode（实测 WX-TEST）</td></tr>
+          <tr><td>3</td><td><span class="lv p1">P1</span></td><td>privacy/faq 称"加密本地记忆"失实</td><td>中英双语对齐"仅加密导出副本"</td></tr>
+          <tr><td>4</td><td><span class="lv p1">P1</span></td><td>returnUrl 拼双 ? 污染推荐码</td><td>appendQuery() 保留 ref 参数</td></tr>
+          <tr><td>5</td><td><span class="lv p1">P1</span></td><td>畸形 JSON/%ZZ 返回 500</td><td>status 标记 + safeDecode + 4xx/5xx 分流</td></tr>
+          <tr><td>6</td><td><span class="lv p1">P1</span></td><td>漏斗 trial_start 恒 0 → 转化率恒 0</td><td>把真实起点 onboard_complete 计入 signups</td></tr>
+          <tr><td>7</td><td><span class="lv p1">P1</span></td><td>referral/subscribe 回显邮箱 PII</td><td>布尔标记 + payerId 克隆脱敏</td></tr>
+          <tr><td>8</td><td><span class="lv p2">P2</span></td><td>webhook 续费重复入账</td><td>eventId + orderId 双重查重</td></tr>
+          <tr><td>9</td><td><span class="lv p2">P2</span></td><td>northStar.note 与已删兜底矛盾</td><td>改为"cold start = 0, no fallback"</td></tr>
+          <tr><td>10</td><td><span class="lv p2">P2</span></td><td>reconcile 未传 sharecode → 403</td><td>与 dashboard 一致透传</td></tr>
+          <tr><td>11</td><td><span class="lv p2">P2</span></td><td>reconcile 表格裁切 + token 入历史</td><td>横滚容器 + 登录后移除 URL token</td></tr>
+          <tr><td>12</td><td><span class="lv p2">P2</span></td><td>app /claim 绝对路径 Pages 下 404</td><td>静态 href 改完整后端域名</td></tr>
+          <tr><td>13</td><td><span class="lv p2">P2</span></td><td>claim 付款链接失败静默</td><td>失败提示 + PayPal.Me 兜底</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">03 / 契约一致性</div>
+    <h2>前后端对得上，才是真的接口</h2>
+    <div class="grid2">
+      <div class="box">
+        <h3>✅ 埋点契约 <span class="badge ok">0 越界</span></h3>
+        <p>脚本提取前端 21 个事件名（app 15 + index 8 + promo 2，去重）与后端 appEvents/siteEvents 白名单逐项比对：<strong>全部命中，无事件被 400 丢弃</strong>。</p>
+      </div>
+      <div class="box">
+        <h3>✅ 路由契约 <span class="badge ok">全命中</span></h3>
+        <p>前端 13 处 fetch 路径与后端 16 个路由逐项核对，GET/POST 方法匹配；请求体字段（subscription/create、event、claim、admin review）与后端读取一致。</p>
+      </div>
+      <div class="box">
+        <h3>✅ 响应字段 <span class="badge ok">无 undefined</span></h3>
+        <p>dashboard 读取的 <span class="mono">d.northStar/conversion/site/referral</span> 等字段全部存在于 buildReport()；reconcile、claim、app 的响应字段均匹配。</p>
+      </div>
+      <div class="box">
+        <h3>✅ 安全面 <span class="badge ok">已验证</span></h3>
+        <p>admin/sharecode fail-closed + timingSafeEqual；webhook 真验签 + eventId 去重；金额服务端决定；body 2MB 限制；静态服务 basename 白名单无穿越。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">04 / 诚实保留</div>
+    <h2>这些没修，但有理由</h2>
+    <div class="box">
+      <ul>
+        <li><strong>EDGE_SHARECODE 默认关 + CORS*</strong>：贸然 fail-closed 会中断线上报表，需先确认 host 层配置</li>
+        <li><strong>referral clientId 弱鉴权</strong>：根治需服务端签发 session token（架构改动），本轮先消除最直接的 PII 回显</li>
+        <li><strong>admin token 走 query</strong>：保留书签兼容，已登录后从地址栏移除 + 告警</li>
+        <li><strong>pro_click 轻微双计</strong>：来自前端埋点 + 订阅创建两条，按人去重的今日 KPI 不受影响</li>
+      </ul>
+      <p style="margin-top:12px;color:var(--amber);">原则：宁可诚实标注，不制造"看起来修好了"的假象。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">05 / 实证与产物</div>
+    <h2>DEL-056 · 全部回归验证通过</h2>
+    <div class="grid3">
+      <div class="box"><h3>动态实测</h3><p>12 个 GET 端点 curl 全符合预期；6 组畸形 POST 全 400；%ZZ 不再 500；PII 不回显。</p></div>
+      <div class="box"><h3>功能实测</h3><p>无头浏览器验证 claim 推荐码传递、reconcile 横滚；node 单测 appendQuery 3 组通过。</p></div>
+      <div class="box"><h3>静态校验</h3><p>前后端语法通过、括号 788/788、i18n 14 语言有效、构建哈希 7/7 MATCH。</p></div>
+    </div>
+    <div class="box" style="margin-top:14px;">
+      <h3>数据卫生</h3>
+      <p>实测注入的 1 条测试事件已清理：最终 db 事件数 184、claim 0、无测试残留。不给生产数据留垃圾。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">06 / 诚实边界与链接</div>
+    <h2>不变的红线</h2>
+    <div class="box">
+      <ul>
+        <li>✅ 已做：逐文件逐端点审计 + 13 项真实修复 + 全量回归</li>
+        <li>⚠️ 仍需你本人：真实流量发布获首笔付款 · PayPal 生产 Secret 轮换 · 小程序注册审核发布</li>
+        <li>🚫 不做：不碰区块链 · 不静默抓取 · 不承诺收益 · 不承诺不封号 · 不冒充身份 · 不制造数字</li>
+      </ul>
+    </div>
+    <div class="links">
+      <a class="p" href="index.html">官网 →</a>
+      <a href="app.html">应用</a>
+      <a href="promo.html">微信推广页</a>
+      <a href="AUDITABILITY.md">可审计清单</a>
+      <a href="deliverables/MANIFEST.md">产物索引</a>
+      <a href="ROUND11.html">上一轮战报</a>
+    </div>
+  </div>
+</section>
+
+<footer>AGI Engine · 第十二轮战报 · 记忆只留在你的设备 · 不含区块链/代币/智能合约</footer>
+</body>
+</html>

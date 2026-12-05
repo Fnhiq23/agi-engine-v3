@@ -69,6 +69,7 @@
 
     <label for="cid">4. 应用内的用户 ID（可选，用于精确开通）</label>
     <input id="cid" type="text" placeholder="在应用「设置」页可复制，留空则按邮箱开通">
+    <input id="claimRefCode" type="hidden" value=""><!-- FIX(DEL-056): 推荐归因隐藏字段 -->
 
     <button class="primary" id="submit">提交凭证</button>
     <div class="msg" id="msg"></div>
@@ -88,7 +89,11 @@ fetch('/api/payment-links').then(r=>r.json()).then(d=>{
   links.annual = d.annual; links.monthly = d.monthly; links.me = d.me;
   if (links.me) $('payme-link').href = links.me;
   updatePayLink();
-}).catch(()=>{});
+}).catch(()=>{
+  // FIX(DEL-056): 付款链接加载失败不再静默——给出可操作提示与 PayPal.Me 兜底。
+  const a = $('pay-link');
+  if (a) { a.href = 'https://paypal.me/fnhiq23'; a.textContent = '→ 付款链接加载失败，改用 PayPal.Me 付款'; a.style.color = '#c0392b'; }
+});
 
 function updatePayLink(){
   const a = $('pay-link');
@@ -116,7 +121,7 @@ $('submit').addEventListener('click', async ()=>{
   const btn = $('submit'); btn.disabled=true; btn.textContent='提交中…';
   try {
     const r = await fetch('/api/claim',{ method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ plan, email, txnId:txn, clientId: cid || ('email:'+email) }) });
+      body: JSON.stringify({ plan, email, txnId:txn, clientId: cid || ('email:'+email), refCode: ($('claimRefCode')||{}).value || '' }) });
     const d = await r.json();
     if(r.ok){
       msg.className='msg ok';

@@ -160,6 +160,26 @@ function prune() {
 }
 
 // ---------- Helpers ----------
+// FIX(DEL-056): 安全解码——畸形 % 序列不再抛 500，返回原串（交由后续正则/白名单清洗）。
+function safeDecode(s) {
+  try { return decodeURIComponent(String(s || '')); }
+  catch (e) { return String(s || ''); }
+}
+
+// FIX(DEL-056): 安全地向 URL 追加查询参数，保留已有 query（如 ?ref=CODE），不产生双问号。
+function appendQuery(raw, params) {
+  try {
+    const u = new URL(raw, 'http://localhost');
+    for (const [k, v] of Object.entries(params)) u.searchParams.set(k, String(v));
+    // 保留相对路径语义：若输入是相对 URL，去掉补上的 origin。
+    if (raw && !/^https?:\/\//i.test(raw)) return u.pathname + u.search + u.hash;
+    return u.toString();
+  } catch (e) {
+    const sep = (raw || '').indexOf('?') >= 0 ? '&' : '?';
+    return (raw || '') + sep + Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+  }
+}
+
 function json(res, code, obj) {
   res.writeHead(code, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -175,11 +195,11 @@ function readBody(req) {
     let data = '';
     req.on('data', c => {
       data += c;
-      if (data.length > 2e6) { reject(new Error('body too large')); req.destroy(); }
+      if (data.length > 2e6) { const err = new Error('body too large'); err.status = 413; reject(err); req.destroy(); }
     });
     req.on('end', () => {
       try { resolve(data ? JSON.parse(data) : {}); }
-      catch (e) { reject(new Error('invalid JSON')); }
+      catch (e) { const err = new Error('invalid JSON'); err.status = 400; reject(err); }
     });
     req.on('error', reject);
   });
@@ -346,7 +366,11 @@ function buildReport() {
     const key = `${d}:${who}`;
     switch (e.type) {
       case 'landing_view': bucket.visitors++; break;
+      // FIX(DEL-056): 漏斗口径对齐真实埋点——trial_start 从未在前端触发，
+      // 实际试用起点是 onboard_complete（app.html 有 track）。两者都计入 signups，
+      // 保证转化率分母不再恒 0；旧 trial_start 数据保留兼容。
       case 'trial_start':
+      case 'onboard_complete':
         if (!seen.signup.has(key)) { bucket.signups++; seen.signup.add(key); }
         break;
       case 'first_memory':
@@ -433,7 +457,7 @@ function buildReport() {
       metric: 'WAPS (Weekly Active Paying Subscribers)',
       value: waps,
       activeNow: activeSubs.length,
-      note: 'unique paying clients with verified payment in the last 7 days; falls back to active-now on cold start',
+      note: 'unique paying clients with verified payment in the last 7 days (cold start = 0, no fallback)',
     },
     site: (function () {
       const se = db.events.filter(e => e.surface === 'site' || ['site_view','hero_cta_view','hero_cta_click','pricing_view','faq_expand','policy_link_click','outbound_paypal_click','site_to_app_click'].includes(e.type));
@@ -540,8 +564,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p.startsWith('/api/subscribe/') && req.method === 'GET') {
-      const id = decodeURIComponent(p.replace('/api/subscribe/', '')).slice(0, 64);
-      const sub = db.subscriptions[id] || null;
+      // FIX(DEL-056): searchParams/path 已是解码后的字符串，勿再 decodeURIComponent（%ZZ 会抛错→500）。
+      const id = safeDecode(p.replace('/api/subscribe/', '')).slice(0, 64);
+      const rawSub = db.subscriptions[id] || null;
+      // FIX(DEL-056): payerId 常是邮箱，无鉴权查询会泄露 PII——克隆后脱敏，不改内存正本。
+      const sub = rawSub ? { ...rawSub } : null;
+      if (sub && sub.payerId) {
+        sub.payerId = String(sub.payerId).replace(/^(.{1,2}).*(@.*)$/, '$1***$2');
+      }
       return json(res, 200, { clientId: id, subscription: sub });
     }
 
@@ -614,7 +644,7 @@ const server = http.createServer(async (req, res) => {
 
     // Customer checks claim status by claim id (public, limited fields).
     if (p.startsWith('/api/claim/status/') && req.method === 'GET') {
-      const id = decodeURIComponent(p.replace('/api/claim/status/', '')).slice(0, 24);
+      const id = safeDecode(p.replace('/api/claim/status/', '')).slice(0, 24);
       const c = db.claims.find(x => x.id === id);
       if (!c) return json(res, 404, { error: 'claim not found' });
       return json(res, 200, { claimId: c.id, status: c.status, plan: c.plan, ts: c.ts, reviewedAt: c.reviewedAt });
@@ -682,12 +712,15 @@ const server = http.createServer(async (req, res) => {
 
     // ---- Referral (affiliate) APIs ----
     if (p === '/api/referral/me' && req.method === 'GET') {
-      const id = decodeURIComponent(u.searchParams.get('clientId') || '').slice(0, 64);
+      const id = safeDecode(u.searchParams.get('clientId') || '').slice(0, 64);
       if (!id) return json(res, 400, { error: 'clientId required' });
       const rec = issueRefCode(id);
       const mine = db.commissions.filter(c => c.referrerId === id);
       return json(res, 200, {
-        code: rec.code, payoutEmail: rec.payoutEmail || '',
+        code: rec.code,
+        // FIX(DEL-056): 不回显 payoutEmail——任意 clientId 可查，属 PII 暴露面。
+        // 已绑定邮箱只回布尔标记，前端可提示"已设置收款邮箱"，但不泄露具体值。
+        payoutEmailSet: !!(rec.payoutEmail),
         invited: db.attributions.filter(a => a.referrerId === id).length,
         qualified: mine.filter(c => c.status !== 'REJECTED').length,
         pending: mine.filter(c => c.status === 'PENDING').length,
@@ -700,7 +733,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (p === '/api/referral/resolve' && req.method === 'GET') {
-      const code = decodeURIComponent(u.searchParams.get('code') || '').slice(0, 16).toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      const code = safeDecode(u.searchParams.get('code') || '').slice(0, 16).toUpperCase().replace(/[^A-Z0-9-]/g, '');
       const rec = db.referrals[code];
       return json(res, 200, { code, valid: !!(rec && rec.status === 'ACTIVE') });
     }
@@ -744,8 +777,9 @@ const server = http.createServer(async (req, res) => {
             brand_name: 'AGI Engine',
             user_action: 'SUBSCRIBE_NOW',
             payment_method: { payer_selected: 'PAYPAL', payee_preferred: 'IMMEDIATE_PAYMENT_REQUIRED' },
-            return_url: (b.returnUrl || '') + '?sub=success&cid=' + encodeURIComponent(clientId),
-            cancel_url: (b.returnUrl || '') + '?sub=cancel',
+            // FIX(DEL-056): 用 URL 对象追加参数，避免带 ?ref=CODE 的落地页生成双 ? 污染推荐码。
+            return_url: appendQuery(b.returnUrl || '', { sub: 'success', cid: clientId }),
+            cancel_url: appendQuery(b.returnUrl || '', { sub: 'cancel' }),
           },
         };
         const r = await httpsRequest(`${PAYPAL_API}/v1/billing/subscriptions`, {
@@ -884,12 +918,19 @@ const server = http.createServer(async (req, res) => {
           const parsedRenew = parseCustomId(res0.custom_id);
           const clientId = parsedRenew.clientId;
           const amt = Number(res0.amount && res0.amount.value) || 0;
-          db.payments.push({
-            ts: new Date().toISOString(), amount: amt,
-            plan: amt >= 100 ? 'annual' : 'monthly',
-            orderId: res0.id || res0.billing_agreement_id || '', clientId,
-            eventType: 'SUBSCRIPTION_RENEWAL', channel: 'subscription',
-          });
+          const renewOrderId = res0.id || res0.billing_agreement_id || '';
+          // FIX(DEL-056): 续费入账去重——按 eventId + orderId 双重查重，防事件重投重复计收入。
+          const dup = db.payments.some(pmt =>
+            (eventId && pmt.eventId === eventId) ||
+            (renewOrderId && pmt.orderId === renewOrderId && pmt.eventType === 'SUBSCRIPTION_RENEWAL'));
+          if (!dup) {
+            db.payments.push({
+              ts: new Date().toISOString(), amount: amt,
+              plan: amt >= 100 ? 'annual' : 'monthly',
+              orderId: renewOrderId, clientId,
+              eventId, eventType: 'SUBSCRIPTION_RENEWAL', channel: 'subscription',
+            });
+          }
         }
       }
       prune(); saveDB();
@@ -941,9 +982,13 @@ const server = http.createServer(async (req, res) => {
 
     return json(res, 404, { error: 'not found' });
   } catch (e) {
-    // DEL-050 审计修复：内部错误只写服务端日志，不把 e.message 外泄给客户端。
-    console.error('[ERR]', e && e.stack ? e.stack : e);
-    return json(res, 500, { error: 'INTERNAL_ERROR', message: 'An internal error occurred.' });
+    // DEL-056 审计修复：客户端输入错误(4xx)与内部错误(5xx)分开，畸形 JSON 不再伪装成 500。
+    // 内部错误只写服务端日志，不把 e.message 外泄给客户端。
+    const status = (e && e.status >= 400 && e.status < 500) ? e.status : 500;
+    if (status === 500) console.error('[ERR]', e && e.stack ? e.stack : e);
+    return json(res, status, status === 500
+      ? { error: 'INTERNAL_ERROR', message: 'An internal error occurred.' }
+      : { error: 'BAD_REQUEST', message: e.message || 'Invalid request.' });
   }
 });
 
