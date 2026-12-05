@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AGI Engine · 第十三轮战报：用户视角首体验重建</title>
+<meta name="description" content="第十三轮：真实用户视角走完旅程，抓出12轮都漏掉的首访bug与onboard诚信炸弹，重建首体验。">
+<style>
+  :root{--bg:#0a0d12;--bg2:#04120d;--card:#0f141b;--card2:#141b24;--line:#222e3b;--txt:#e8eef4;--sub:#8b9bab;--green:#00e5a0;--blue:#38bdf8;--amber:#ffb84d;--red:#ff6b6b;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  *{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.7;-webkit-font-smoothing:antialiased}
+  a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 22px}.mono{font-family:var(--mono)}
+  header{background:radial-gradient(900px 380px at 50% -80px,rgba(0,229,160,.15),transparent 70%),var(--bg2);border-bottom:1px solid var(--line);padding:58px 0 34px}
+  .hd-logo{display:inline-flex;align-items:center;gap:10px;margin-bottom:18px;font-weight:800;font-size:16px}.hd-logo img{width:30px;height:30px}.hd-logo b{color:var(--green)}
+  .kicker{color:var(--green);font-family:var(--mono);font-size:13px;letter-spacing:2px}
+  h1{font-size:clamp(26px,5vw,44px);line-height:1.25;margin:14px 0 12px;letter-spacing:-.5px}h1 .em{color:var(--green)}
+  .lede{color:var(--sub);max-width:790px;font-size:16px}
+  .stamp{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:7px 14px;border:1px solid var(--line);border-radius:999px;font-family:var(--mono);font-size:12px;color:var(--sub)}
+  .stamp .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(0,229,160,.15)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:26px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 14px}
+  .stat .n{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--green)}.stat .n.b{color:var(--blue)}.stat .n.c{color:var(--amber)}.stat .n.r{color:var(--red)}
+  .stat .l{font-size:12px;color:var(--sub);margin-top:4px}
+  section{padding:48px 0;border-bottom:1px solid var(--line)}
+  .snum{font-family:var(--mono);font-size:12px;color:var(--green);letter-spacing:2px}
+  h2{font-size:clamp(21px,3.6vw,29px);margin:8px 0 6px;letter-spacing:-.3px}
+  .sdesc{color:var(--sub);margin-bottom:22px;max-width:800px}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+  .box{border:1px solid var(--line);border-radius:13px;padding:18px;background:var(--card)}
+  .box h3{font-size:15px;margin-bottom:10px}
+  .box p,.box li{font-size:13px;color:#cdd7e0;line-height:1.75}
+  .box li{list-style:none;padding:8px 0 8px 16px;position:relative;border-bottom:1px solid rgba(34,46,59,.6)}
+  .box li:last-child{border-bottom:none}.box li::before{content:"";position:absolute;left:0;top:16px;width:6px;height:6px;border-radius:50%;background:var(--green)}
+  .badge{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:6px;font-weight:600}
+  .badge.ok{background:rgba(0,229,160,.13);color:var(--green)}.badge.warn{background:rgba(255,184,77,.13);color:var(--amber)}.badge.bug{background:rgba(255,107,107,.13);color:var(--red)}
+  .fixwrap{overflow-x:auto;border:1px solid var(--line);border-radius:13px}
+  table{width:100%;border-collapse:collapse;min-width:700px;font-size:13px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--card2);font-family:var(--mono);font-size:11px;color:var(--sub);letter-spacing:1px}
+  tr:last-child td{border-bottom:none}
+  code{font-family:var(--mono);font-size:12px;background:rgba(0,229,160,.08);color:var(--green);padding:2px 6px;border-radius:4px}
+  .evidence{background:var(--bg2);border:1px solid var(--line);border-radius:13px;padding:20px;margin-top:14px}
+  .evidence pre{font-family:var(--mono);font-size:12px;color:var(--green);line-height:1.9;white-space:pre-wrap;word-break:break-all}
+  .evidence pre .dim{color:var(--sub)}
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  @media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.compare{grid-template-columns:1fr}}
+  .cardmock{border:1px solid var(--line);border-radius:13px;padding:20px;background:var(--card);min-height:230px}
+  .cardmock h4{font-size:12px;color:var(--sub);margin-bottom:14px;font-family:var(--mono)}
+  .mock-pill{display:inline-block;font-size:12px;padding:5px 12px;border:1px solid var(--line);border-radius:100px;margin:3px;color:var(--sub)}
+  .mock-pill.good{border-color:rgba(0,229,160,.4);color:var(--green)}
+  .mock-btn{display:block;text-align:center;padding:11px;border-radius:10px;background:linear-gradient(135deg,#00e5a0,#38bdf8);color:#04120d;font-weight:700;font-size:13px;margin:10px 0}
+  .links{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+  .links a{display:inline-block;padding:10px 18px;border:1px solid var(--line);border-radius:10px;font-size:13px;background:var(--card)}
+  .links a.p{background:var(--grad);border:none;color:#04120d;font-weight:700}
+  footer{padding:34px 0 50px;color:var(--sub);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="hd-logo"><img src="assets/logo.svg" alt="AGI Engine">AGI <b>Engine</b></div>
+    <div class="kicker">ROUND 13 · 2026-12-05</div>
+    <h1>用户视角，<span class="em">挖出十二轮都漏掉的 bug</span></h1>
+    <p class="lede">这一轮我不看代码对不对，而是把自己当成第一次来的用户，用浏览器走完整旅程。结果抓到一个藏了十二轮的头号 bug——以及一旦修复就会暴露的 onboard 诚信炸弹。</p>
+    <div class="stamp"><span class="dot"></span>3 专员用户视角 · 全旅程实测 · 首体验重建 13 类 · 7/7 哈希 MATCH</div>
+    <div class="stats">
+      <div class="stat"><div class="n r">1</div><div class="l">隐藏12轮的头号bug</div></div>
+      <div class="stat"><div class="n c">1</div><div class="l">onboard诚信炸弹</div></div>
+      <div class="stat"><div class="n">13</div><div class="l">首体验重建项</div></div>
+      <div class="stat"><div class="n b">54</div><div class="l">编码存档产物</div></div>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="snum">01 / 头号发现</div>
+    <h2>landing 和 onboard，从来没人看到过</h2>
+    <p class="sdesc">Bootstrap 里 <code>loadGame()</code> 内部会 <code>saveGame()</code> 写入 <code>agi_game_v3</code>，紧接着又用这个 key 判断"是否回访用户"——key 必然存在，于是<strong>所有用户都被直接扔进空主界面</strong>。精心设计的三步引导从未显示。</p>
+    <div class="evidence">
+<pre><span class="dim">// 修复前（永远走 else 分支）</span>
+loadGame();                        <span class="dim">// 内部 saveGame() 已写入 key</span>
+const hasExistingData = localStorage.getItem('agi_game_v3');  <span class="dim">// 必然存在</span>
+if (hasExistingData) showApp();    <span class="dim">// 所有用户都进这里</span>
+
+<span class="dim">// 修复后（判定移到 loadGame 之前）</span>
+const hadExistingData = !!localStorage.getItem('agi_game_v3');
+loadGame();
+if (hadExistingData && !forceOnboard) showApp();
+else showScreen('screen-landing');  <span class="dim">// 新用户终于看到引导</span></pre>
+    </div>
+    <div class="box" style="margin-top:14px;border-color:rgba(255,107,107,.4);">
+      <h3 style="color:var(--red);">修复后暴露的诚信炸弹</h3>
+      <p>onboard 第 3 步（每个新用户必经）原本写着：<code>Your data is encrypted locally</code>、<code>⛓️ Stored encrypted — AES-256-GCM</code>、<code>Only your passphrase can decrypt</code>、<code>No server can ever access</code>，内部 action 还叫 <code>blockchain</code>。</p>
+      <p style="margin-top:8px;">这些<strong>全部失实</strong>：工作正本是 localStorage 明文，用云模型时内容会发给用户所选的模型商。因为它一直没显示，十二轮审计都没抓到。本轮重写为诚实数据流三步，并去掉链子 emoji 与 blockchain 命名。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">02 / 首屏前后对比</div>
+    <h2>从"方框 emoji + 0 统计墙"到"一眼就懂"</h2>
+    <p class="sdesc">实测发现 emoji 在无字体环境显示为方框（□），满屏都是。用真 SVG LOGO + CSS 几何标记系统替换必经路径上的高可见 emoji。</p>
+    <div class="compare">
+      <div class="cardmock">
+        <h4>修复前 · 用户看到</h4>
+        <div style="text-align:center;margin-bottom:14px;">□ <span style="color:var(--sub);font-size:12px;">1 day streak</span></div>
+        <div class="mock-pill">□ Learns Preferences</div><div class="mock-pill">□ Encrypted Memory</div>
+        <div class="mock-pill">□ AES-256 本地加密</div>
+        <div style="color:var(--red);font-size:12px;margin-top:14px;">Lv.1 橙红徽章（像错误）</div>
+        <div style="color:var(--sub);font-size:12px;margin-top:8px;">满屏方框 + 全 0 统计，不知道该干嘛</div>
+      </div>
+      <div class="cardmock">
+        <h4>修复后 · 用户看到</h4>
+        <div style="text-align:center;margin-bottom:14px;"><img src="assets/logo.svg" width="44" height="44" alt="logo"></div>
+        <div class="mock-pill good">Memory off our servers</div><div class="mock-pill good">Optional encrypted export</div>
+        <div class="mock-pill good">Bring your own model</div>
+        <div style="color:var(--green);font-size:12px;margin-top:14px;">Lv.1 绿色徽章（正向）</div>
+        <div class="mock-btn">Start Free Trial →</div>
+        <div style="color:var(--sub);font-size:12px;">真 LOGO + 诚实文案 + 清晰 CTA</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">03 / 可点击的转化引导</div>
+    <h2>演示模式不再让用户自己找设置</h2>
+    <p class="sdesc">未配 Key 的回复原本只说"到设置填 Key"——诚实但不可点，是个转化断点。现在直接给两个按钮，一键到达；保留诚实（明确不是真实 AI），但不让用户迷路。</p>
+    <div class="box">
+      <ul>
+        <li><code>30 秒配置 Key →</code> 一键跳 Settings 并聚焦 API Key 输入框</li>
+        <li><code>了解 Pro</code> 一键跳付费墙</li>
+        <li>文案说明：Key 只存本地、直连所选模型商、不经过我们；模型费直接付给模型商</li>
+        <li>新增埋点 <code>demo_configure_click</code> / <code>demo_pricing_click</code>，不 400 丢弃</li>
+      </ul>
+    </div>
+    <div class="evidence">
+<pre><span class="dim"># 浏览器实测全旅程</span>
+新用户看到landing: True       <span class="dim">← 修复前 False</span>
+进入onboard: True             <span class="dim">← 修复前不可达</span>
+第3步诚实: True / 无链emoji: True
+演示模式CTA按钮: True
+CTA跳设置: True               <span class="dim">← 一键到达</span>
+streak无emoji: True / quick actions无emoji: True
+运行时错误: []</pre>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">04 / 诚信修正</div>
+    <h2>付费卖点：去掉无法兑现的承诺</h2>
+    <p class="sdesc">专员H 审计发现 Pro 墙的"优先算力资源"在 BYOK 本地架构下根本无法兑现（算力由用户自己付钱），"数据导出"官网列 Free 却列 Pro，badge 把 Pro 定位成"支持开发"像捐赠。全部 14 语言批量修正。</p>
+    <div class="fixwrap">
+      <table>
+        <thead><tr><th>位置</th><th>修复前</th><th>修复后（真实可兑现）</th></tr></thead>
+        <tbody>
+          <tr><td>Pro 卖点 4</td><td>优先算力资源</td><td>无限知识库与资源库</td></tr>
+          <tr><td>Pro 卖点 6</td><td>数据随时一键导出（官网列 Free）</td><td>推荐分润 · 双方各得 +1 月</td></tr>
+          <tr><td>Pro badge</td><td>支持独立 AGI 开发</td><td>解锁无限记忆与对话</td></tr>
+          <tr><td>Pro 激活页</td><td>Priority compute / Full data export</td><td>仅列真实权益，去掉无法兑现项</td></tr>
+          <tr><td>landing pill</td><td>AES-256 本地加密（正本明文）</td><td>导出可加密备份 / 记忆不进我们服务器</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">05 / 三专员与产物</div>
+    <h2>DEL-057~060 · 用户视角三份审计</h2>
+    <div class="grid3">
+      <div class="box"><h3>专员G · 新用户体验</h3><p>DEL-057（210行）：首屏 3 分钟痛点、演示模式改进、emoji 系统方案；抓出 <code>loadGame()</code> 导致首访判定恒真。</p></div>
+      <div class="box"><h3>专员H · 转化路径</h3><p>DEL-058（178行）：付费七步链路卡点、Pro 卖点失实、信任障碍、定价一致性复核。</p></div>
+      <div class="box"><h3>专员I · 信任与多端</h3><p>DEL-059（168行）：信任信号盘点、emoji 419 实例、多端与无障碍、颜色对比度。</p></div>
+    </div>
+    <div class="box" style="margin-top:14px;">
+      <h3>全量验证</h3>
+      <p>前后端语法通过、括号 806/806 平衡、i18n 14 语言有效、14 语言 pill/Pro 卖点无失实、构建哈希 7/7 MATCH、浏览器全旅程回归 0 错误。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="snum">06 / 诚实边界</div>
+    <h2>不变的红线</h2>
+    <div class="box">
+      <ul>
+        <li>✅ 已做：首体验重建、onboard 诚信化、去方框 emoji、Pro 卖点去失实、CTA 可点击</li>
+        <li>⚠️ 保留：非首屏路径约 400 处装饰性 emoji（全量替换风险大于收益）；无公司主体/真实评价/演示视频——诚实承认</li>
+        <li>⚠️ 仍需你本人：真实流量发布获首笔付款 · PayPal Secret 轮换 · 小程序注册审核发布</li>
+        <li>🚫 不做：不碰区块链（本轮还清掉 onboard 的 blockchain 命名）· 不静默抓取 · 不承诺收益 · 不制造数字</li>
+      </ul>
+    </div>
+    <div class="links">
+      <a class="p" href="app.html">体验应用 →</a>
+      <a href="index.html">官网</a>
+      <a href="promo.html">微信推广页</a>
+      <a href="AUDITABILITY.md">可审计清单</a>
+      <a href="deliverables/MANIFEST.md">产物索引</a>
+      <a href="ROUND12.html">上一轮战报</a>
+    </div>
+  </div>
+</section>
+
+<footer>AGI Engine · 第十三轮战报 · 记忆只留在你的设备 · 不含区块链/代币/智能合约</footer>
+</body>
+</html>

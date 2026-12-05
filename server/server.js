@@ -521,7 +521,7 @@ const server = http.createServer(async (req, res) => {
       // FIX(DEL-017): 补齐实际发送但此前被白名单拒绝的事件（referral_success / llm_*），
       // 否则 App 桥接后的漏斗与诊断事件会被 400 丢弃。
       // DEL-050: 补入第九轮新增埋点，避免 commit_export/graph_view 被 400 丢弃。
-      const appEvents = ['landing_view', 'trial_start', 'onboard_complete', 'first_memory', 'first_chat', 'pro_view', 'pro_click', 'referral', 'referral_click', 'referral_success', 'referral_signup', 'referral_qualified', 'app_landing_view', 'llm_response', 'llm_configured', 'llm_call', 'llm_disconnected', 'commitment_export', 'memory_graph_view', 'resource_add', 'chat_export'];
+      const appEvents = ['landing_view', 'trial_start', 'onboard_complete', 'first_memory', 'first_chat', 'pro_view', 'pro_click', 'referral', 'referral_click', 'referral_success', 'referral_signup', 'referral_qualified', 'app_landing_view', 'llm_response', 'llm_configured', 'llm_call', 'llm_disconnected', 'commitment_export', 'memory_graph_view', 'resource_add', 'chat_export', 'demo_configure_click', 'demo_pricing_click'];
       const siteEvents = ['site_view', 'hero_cta_view', 'hero_cta_click', 'pricing_view', 'faq_expand', 'policy_link_click', 'outbound_paypal_click', 'site_to_app_click', 'promo_view', 'promo_cta_click'];
       const allowed = appEvents.concat(siteEvents);
       if (!allowed.includes(b.type)) return json(res, 400, { error: 'unknown event type' });
