@@ -394,7 +394,9 @@ function buildReport() {
       wapsClients.add(String(e.clientId));
     }
   }
-  const waps = wapsClients.size || activeSubs.length; // 冷启动时退回当前有效订阅，避免"看起来恒0"
+  // DEL-051/G12: 口径纯正——WAPS 严格是近7日去重的付费 clientId。
+  // 不再用 activeSubs.length 冒充周活（那会把"累计订阅"包装成"周活跃"，属语义桩）。
+  const waps = wapsClients.size;
 
   return {
     generatedAt: new Date().toISOString(),
@@ -495,8 +497,8 @@ const server = http.createServer(async (req, res) => {
       // FIX(DEL-017): 补齐实际发送但此前被白名单拒绝的事件（referral_success / llm_*），
       // 否则 App 桥接后的漏斗与诊断事件会被 400 丢弃。
       // DEL-050: 补入第九轮新增埋点，避免 commit_export/graph_view 被 400 丢弃。
-      const appEvents = ['landing_view', 'trial_start', 'onboard_complete', 'first_memory', 'first_chat', 'pro_view', 'pro_click', 'referral', 'referral_click', 'referral_success', 'referral_signup', 'referral_qualified', 'app_landing_view', 'llm_response', 'llm_configured', 'llm_call', 'llm_disconnected', 'commitment_export', 'memory_graph_view'];
-      const siteEvents = ['site_view', 'hero_cta_view', 'hero_cta_click', 'pricing_view', 'faq_expand', 'policy_link_click', 'outbound_paypal_click', 'site_to_app_click'];
+      const appEvents = ['landing_view', 'trial_start', 'onboard_complete', 'first_memory', 'first_chat', 'pro_view', 'pro_click', 'referral', 'referral_click', 'referral_success', 'referral_signup', 'referral_qualified', 'app_landing_view', 'llm_response', 'llm_configured', 'llm_call', 'llm_disconnected', 'commitment_export', 'memory_graph_view', 'resource_add', 'chat_export'];
+      const siteEvents = ['site_view', 'hero_cta_view', 'hero_cta_click', 'pricing_view', 'faq_expand', 'policy_link_click', 'outbound_paypal_click', 'site_to_app_click', 'promo_view', 'promo_cta_click'];
       const allowed = appEvents.concat(siteEvents);
       if (!allowed.includes(b.type)) return json(res, 400, { error: 'unknown event type' });
       const surface = siteEvents.includes(b.type) ? 'site' : (b.surface === 'site' ? 'site' : 'app');
